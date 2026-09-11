@@ -183,10 +183,9 @@ function initQuoteForm() {
 }
 
 initMain();
-document.addEventListener("htmx:afterSettle", (event) => {
-  if (event.detail.target?.id === "main") initMain(true);
+document.addEventListener("htmx:after:settle", (event) => {
+  if (event.detail.newContent?.some((element) => element.id === "main")) initMain(true);
 });
-document.addEventListener("htmx:historyRestore", () => setTimeout(() => initMain(), 50));
 window.addEventListener("popstate", () => setTimeout(() => initMain(), 50));
 
 document.querySelectorAll("[data-mobile-menu] a").forEach((link) =>

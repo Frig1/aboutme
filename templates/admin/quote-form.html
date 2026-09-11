@@ -3,7 +3,7 @@
 {% block head_meta %}<meta name="robots" content="noindex, nofollow" />{% endblock %}
 {% block title %}{% match form.id %}{% when Some with (_) %}Edit quote{% when None %}New quote{% endmatch %} — Frig{% endblock %}
 {% block main %}
-  <main class="min-w-0 flex-1" id="main" tabindex="-1" hx-history-elt hx-history="false">
+  <main class="min-w-0 flex-1" id="main" tabindex="-1" hx-history-elt>
     <div class="py-6 md:py-12">
       <a class="inline-flex items-center gap-2 font-mono text-xs text-muted transition-colors hover:text-ink" href="/admin/quotes" hx-boost="true"><span aria-hidden="true">←</span> Dashboard</a>
       <header class="py-10 md:py-14">
@@ -12,8 +12,8 @@
       </header>
 
       {% match form.id %}
-        {% when Some with (id) %}<form action="/admin/quotes/{{ id }}/edit" method="post" data-quote-form>
-        {% when None %}<form action="/admin/quotes/new" method="post" data-quote-form>
+        {% when Some with (id) %}<form action="/admin/quotes/{{ id }}/edit" method="post" data-quote-form hx-status:422="swap:outerHTML">
+        {% when None %}<form action="/admin/quotes/new" method="post" data-quote-form hx-status:422="swap:outerHTML">
       {% endmatch %}
         {% match form.error %}
           {% when Some with (error) %}<p class="mb-8 border border-line bg-surface px-4 py-3 text-sm" role="alert">{{ error }}</p>
