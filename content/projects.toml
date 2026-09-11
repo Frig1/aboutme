@@ -1,9 +1,19 @@
 [[project]]
+slug = "deplo"
+title = "Deplo"
+category = "Product"
+year = "2026"
+summary = "A self-hosted deployment platform for shipping and managing applications on your own infrastructure. Deplo brings deployments, servers, environment variables, monitoring, and reusable templates together in one clear workflow, making it easier to run and maintain applications from a single control plane."
+image = "/static/projects/deplo.png"
+alt = "Deplo deployment platform"
+href = "https://deplo.build"
+
+[[project]]
 slug = "smv"
 title = "Scuola di Musica Voghenza"
-category = "Web Experience"
+category = "Website"
 year = "2025"
 summary = "A modern website for a local music school, designed around clarity and simplicity. The experience brings together courses, teachers, school information, and enrollment details in an intuitive interface, with a complete online registration system built directly into the site."
 image = "/static/projects/smv.png"
 href = "https://scuoladimusicavoghenza.it"
-alt = "Identity artwork for Scuola di Musica Voghenza"
+alt = "Scuola di Musica Voghenza visual identity"
