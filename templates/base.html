@@ -17,9 +17,9 @@
         if (theme) document.documentElement.dataset.theme = theme;
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/static/app.css" />
-    <script defer src="/static/htmx.min.js"></script>
-    <script defer src="/static/app.js"></script>
+    <link rel="stylesheet" href="/static/app.css?v={{ crate::asset_version() }}" />
+    <script defer src="/static/htmx.min.js?v={{ crate::asset_version() }}"></script>
+    <script defer src="/static/app.js?v={{ crate::asset_version() }}"></script>
   </head>
   <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
     <a class="fixed top-3 left-3 z-50 -translate-y-20 bg-ink px-4 py-2.5 text-canvas focus:translate-y-0" href="#main">Skip to content</a>

@@ -1,9 +1,9 @@
 use std::{
     collections::HashSet,
-    env,
+    env, fs,
     io::{Error, ErrorKind},
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 mod admin;
@@ -22,6 +22,7 @@ use axum::{
 };
 use axum_extra::extract::CookieJar;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use tower_http::services::ServeDir;
 
 #[derive(Debug, Deserialize)]
@@ -114,9 +115,21 @@ impl IntoResponse for PageError {
     }
 }
 
+static ASSET_VERSION: OnceLock<String> = OnceLock::new();
+
+fn asset_version() -> &'static str {
+    ASSET_VERSION.get().map_or("", String::as_str)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     dotenvy::dotenv().ok();
+    let mut assets = Sha256::new();
+    for path in ["static/app.css", "static/app.js", "static/htmx.min.js"] {
+        assets.update(Sha256::digest(fs::read(path)?));
+    }
+    let version = format!("{:x}", assets.finalize());
+    let _ = ASSET_VERSION.set(version[..16].to_owned());
     let state = Arc::new(AppState {
         projects: Arc::new(load_projects()?),
         auth: auth::Auth::from_env()?,
