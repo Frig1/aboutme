@@ -4,7 +4,7 @@ use askama::Template;
 use axum::{
     Router,
     extract::{Form, Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -47,6 +47,7 @@ pub(crate) fn router() -> Router<Arc<AppState>> {
         .route("/admin/quotes", get(index))
         .route("/admin/quotes/new", get(new).post(create))
         .route("/admin/quotes/{id}/preview", get(preview))
+        .route("/admin/quotes/{id}/pdf", get(download_pdf))
         .route("/admin/quotes/{id}/edit", get(edit).post(update))
         .route("/admin/quotes/{id}/visibility", post(toggle_visibility))
         .route("/admin/quotes/{id}/delete", post(delete))
@@ -125,6 +126,34 @@ async fn preview(
         axum::http::HeaderValue::from_static("private, no-store"),
     );
     Ok(response)
+}
+
+async fn download_pdf(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, PageError> {
+    let return_to = format!("/admin/quotes/{id}/edit");
+    require_admin(&state, &jar, &return_to, is_htmx(&headers)).await?;
+    let quote = quotes::admin_preview(&state.auth, id)
+        .await
+        .map_err(internal_error)?
+        .ok_or(PageError::NotFound)?;
+    let filename = format!("attachment; filename=\"{}.pdf\"", quote.reference);
+    let pdf = tokio::task::spawn_blocking(move || quotes::render_pdf(quote))
+        .await
+        .map_err(internal_error)?
+        .map_err(internal_error)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf".into()),
+            (header::CONTENT_DISPOSITION, filename),
+            (header::CACHE_CONTROL, "private, no-store".into()),
+        ],
+        pdf,
+    )
+        .into_response())
 }
 
 async fn create(

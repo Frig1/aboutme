@@ -10,6 +10,7 @@ axum-extra = { version = "0.12", features = ["cookie"] }
 diesel = { version = "2.3", features = ["r2d2", "returning_clauses_for_sqlite_3_35", "sqlite"] }
 diesel_migrations = "2.3"
 dotenvy = "0.15"
+genpdfi = "0.2.7"
 oauth2 = "5"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rmcp = { version = "3.1", features = ["server", "transport-streamable-http-server"] }

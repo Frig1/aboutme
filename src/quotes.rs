@@ -10,6 +10,9 @@ use crate::{
 
 mod admin;
 mod form;
+mod pdf;
+
+pub(crate) use pdf::render_pdf;
 
 pub use admin::{
     AdminQuoteListItem, RecipientView, delete, edit_form, list as admin_list, recipient, save,
