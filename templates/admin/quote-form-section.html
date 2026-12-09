@@ -17,9 +17,9 @@
       </div>
       <div class="grid w-32 gap-2 [&_input]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none [&_input::-webkit-outer-spin-button]:appearance-none">
         <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
-          <input aria-label="Min hours" placeholder="Min" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.min_hours" value="{{ min_hours }}" min="1" step="1" required data-min-hours />
+          <input aria-label="Min hours" placeholder="Min" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.min_hours" value="{{ min_hours }}" min="0" step="1" required data-min-hours />
           <span class="text-sm text-muted" aria-hidden="true">–</span>
-          <input aria-label="Max hours" placeholder="Max" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.max_hours" value="{{ max_hours }}" min="1" step="1" data-max-hours />
+          <input aria-label="Max hours" placeholder="Max" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.max_hours" value="{{ max_hours }}" min="0" step="1" data-max-hours />
         </div>
         <div class="relative">
           <input aria-label="Price (€)" placeholder="Price" class="h-9 w-full min-w-0 border border-line bg-transparent pr-7 pl-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.price_euros" value="{{ price_euros }}" min="0" step="1" required data-price-euros />

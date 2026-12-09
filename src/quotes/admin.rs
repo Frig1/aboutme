@@ -11,7 +11,7 @@ use crate::{
 use super::{
     QuoteResult, date,
     form::{QuoteForm, QuoteFormSection, QuoteInput, SectionInput},
-    reference, section_rows,
+    has_estimate, reference, section_rows,
 };
 
 #[derive(Serialize)]
@@ -25,6 +25,8 @@ pub struct AdminQuoteListItem {
     pub recipient_initial: String,
     pub is_visible: bool,
     pub total_euros: i64,
+    #[serde(skip)]
+    pub hourly_euros: Option<i64>,
     pub min_hours: i32,
     pub max_hours: Option<i32>,
     pub updated_at: String,
@@ -85,6 +87,11 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                 } else {
                     display_name
                 };
+                let timed_sections = sections.iter().filter(|row| has_estimate(row.2, row.3));
+                let hourly_euros = timed_sections
+                    .clone()
+                    .map(|row| row.4 / 100)
+                    .reduce(|total, price| total + price);
                 items.push(AdminQuoteListItem {
                     reference: reference(&id, &discord_id, &title, &description, &sections)?,
                     recipient_avatar: avatar_hash.map(|hash| avatar_url(&discord_id, &hash)),
@@ -95,9 +102,9 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     title,
                     is_visible,
                     total_euros: sections.iter().map(|row| row.4 / 100).sum(),
-                    min_hours: sections.iter().map(|row| row.2 / 60).sum(),
-                    max_hours: sections
-                        .iter()
+                    hourly_euros,
+                    min_hours: timed_sections.clone().map(|row| row.2 / 60).sum(),
+                    max_hours: timed_sections
                         .map(|row| row.3.map(|value| value / 60))
                         .sum(),
                     updated_at: date(updated_at),

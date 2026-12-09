@@ -47,8 +47,16 @@ pub struct QuoteSection {
     pub number: usize,
     pub title: String,
     pub description: String,
-    pub estimate: String,
+    pub estimate: Option<String>,
     pub price: String,
+}
+
+impl QuoteDocument {
+    pub(crate) fn has_estimates(&self) -> bool {
+        self.sections
+            .iter()
+            .any(|section| section.estimate.is_some())
+    }
 }
 
 pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem>> {
@@ -245,14 +253,21 @@ fn date(timestamp: i64) -> String {
         .unwrap_or_else(|_| "—".into())
 }
 
-fn estimate(minimum: i32, maximum: Option<i32>) -> String {
-    match maximum {
+fn has_estimate(minimum: i32, maximum: Option<i32>) -> bool {
+    minimum > 0 || maximum.is_some_and(|value| value > 0)
+}
+
+fn estimate(minimum: i32, maximum: Option<i32>) -> Option<String> {
+    if !has_estimate(minimum, maximum) {
+        return None;
+    }
+    Some(match maximum {
         Some(maximum) if maximum > minimum => {
             format!("{}–{}", duration(minimum), duration(maximum))
         }
         Some(_) => duration(minimum),
         None => format!("from {}", duration(minimum)),
-    }
+    })
 }
 
 fn duration(minutes: i32) -> String {

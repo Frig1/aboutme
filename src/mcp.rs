@@ -54,7 +54,7 @@ struct QuoteWrite {
 struct QuoteSectionWrite {
     title: String,
     description: String,
-    /// Positive whole number of hours.
+    /// Non-negative whole number of hours. Use zero for both estimates for a fixed-price section.
     min_hours: i32,
     /// Optional maximum; must be at least min_hours.
     max_hours: Option<i32>,

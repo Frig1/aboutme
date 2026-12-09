@@ -92,7 +92,7 @@ impl QuoteForm {
 
         let mut sections = Vec::with_capacity(self.sections.len());
         for section in &self.sections {
-            let minimum = positive_i32(&section.min_hours);
+            let minimum = non_negative_i32(&section.min_hours);
             let maximum = optional_i32(&section.max_hours);
             let price = non_negative_i64(&section.price_euros);
             if section.title.trim().is_empty()
@@ -161,15 +161,15 @@ fn field(fields: &HashMap<String, String>, name: &str) -> String {
     fields.get(name).cloned().unwrap_or_default()
 }
 
-fn positive_i32(value: &str) -> Option<i32> {
-    value.parse().ok().filter(|value| *value > 0)
+fn non_negative_i32(value: &str) -> Option<i32> {
+    value.parse().ok().filter(|value| *value >= 0)
 }
 
 fn optional_i32(value: &str) -> Option<Option<i32>> {
     if value.trim().is_empty() {
         Some(None)
     } else {
-        positive_i32(value).map(Some)
+        non_negative_i32(value).map(Some)
     }
 }
 

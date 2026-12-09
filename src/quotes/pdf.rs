@@ -73,7 +73,14 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
     scope
         .row()
         .element(paragraph("Scope of work", heading))
-        .element(right_aligned("Estimate · Amount", label))
+        .element(right_aligned(
+            if quote.has_estimates() {
+                "Estimate · Amount"
+            } else {
+                "Amount"
+            },
+            label,
+        ))
         .push()?;
     document.push(scope);
 
@@ -85,7 +92,9 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
             content.push(prose(&section.description, muted));
 
             let mut amount = LinearLayout::vertical();
-            amount.push(right_aligned(&section.estimate, label));
+            if let Some(estimate) = &section.estimate {
+                amount.push(right_aligned(estimate, label));
+            }
             amount.push(right_aligned(&section.price, body.bold()));
 
             let mut item = TableLayout::new(vec![1, 15, 5]);

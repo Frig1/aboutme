@@ -129,6 +129,7 @@ function initQuoteForm() {
   function update() {
     const rows = [...sections.querySelectorAll("[data-quote-section]")];
     let totalPrice = 0;
+    let hourlyPrice = 0;
     let totalMinimum = 0;
     let totalMaximum = 0;
     let hasEveryMaximum = true;
@@ -143,22 +144,24 @@ function initQuoteForm() {
       row.querySelector("[data-remove-section]").disabled = rows.length === 1;
 
       const price = Number(row.querySelector("[data-price-euros]").value);
-      const minimum = Number(row.querySelector("[data-min-hours]").value);
+      const minimumInput = row.querySelector("[data-min-hours]").value;
+      const minimum = Number(minimumInput);
       const maximumInput = row.querySelector("[data-max-hours]").value;
       const maximum = maximumInput === "" ? NaN : Number(maximumInput);
-      row.querySelector("[data-section-rate]").textContent = hourly(price, minimum, maximum);
+      const fixedPrice = minimumInput !== "" && minimum === 0 && (maximumInput === "" || maximum === 0);
+      row.querySelector("[data-section-rate]").textContent = fixedPrice ? "" : hourly(price, minimum, maximum);
       if (Number.isFinite(price)) totalPrice += price;
+      if (fixedPrice) return;
+      if (Number.isFinite(price)) hourlyPrice += price;
       if (Number.isFinite(minimum)) totalMinimum += minimum;
       if (Number.isFinite(maximum)) totalMaximum += maximum;
       else hasEveryMaximum = false;
     });
 
     form.querySelector("[data-total-price]").textContent = money(totalPrice);
-    form.querySelector("[data-total-rate]").textContent = hourly(
-      totalPrice,
-      totalMinimum,
-      hasEveryMaximum ? totalMaximum : NaN,
-    );
+    form.querySelector("[data-total-rate]").textContent = totalMinimum || totalMaximum
+      ? hourly(hourlyPrice, totalMinimum, hasEveryMaximum ? totalMaximum : NaN)
+      : "";
   }
 
   form.addEventListener("input", update);
