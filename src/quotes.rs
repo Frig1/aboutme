@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 
 use crate::{
     auth::{self, Auth},
-    schema::{quote_sections, quotes},
+    schema::{quote_sections, quotes, users},
 };
 
 mod admin;
@@ -29,6 +29,7 @@ pub struct QuoteListItem {
 }
 
 pub struct QuoteDocument {
+    pub recipient_name: String,
     pub reference: String,
     pub title: String,
     pub description: String,
@@ -81,22 +82,44 @@ pub async fn detail(
     user_id: String,
     quote_id: String,
 ) -> QuoteResult<Option<QuoteDocument>> {
+    load_document(auth, quote_id, Some(user_id)).await
+}
+
+pub(crate) async fn admin_preview(
+    auth: &Auth,
+    quote_id: String,
+) -> QuoteResult<Option<QuoteDocument>> {
+    load_document(auth, quote_id, None).await
+}
+
+async fn load_document(
+    auth: &Auth,
+    quote_id: String,
+    recipient_id: Option<String>,
+) -> QuoteResult<Option<QuoteDocument>> {
     let pool = auth.pool();
     tokio::task::spawn_blocking(move || -> QuoteResult<Option<QuoteDocument>> {
         let mut connection = auth::connection(&pool)?;
-        let quote = quotes::table
+        let mut query = quotes::table
+            .inner_join(users::table)
             .filter(quotes::id.eq(&quote_id))
-            .filter(quotes::user_id.eq(user_id))
-            .filter(quotes::is_visible.eq(true))
+            .into_boxed();
+        if let Some(recipient_id) = recipient_id {
+            query = query
+                .filter(quotes::user_id.eq(recipient_id))
+                .filter(quotes::is_visible.eq(true));
+        }
+        let quote = query
             .select((
+                users::display_name,
                 quotes::title,
                 quotes::description,
                 quotes::created_at,
                 quotes::updated_at,
             ))
-            .first::<(String, String, i64, i64)>(&mut connection)
+            .first::<(String, String, String, i64, i64)>(&mut connection)
             .optional()?;
-        let Some((title, description, created_at, updated_at)) = quote else {
+        let Some((recipient_name, title, description, created_at, updated_at)) = quote else {
             return Ok(None);
         };
         let rows = section_rows(&mut connection, &quote_id)?;
@@ -120,6 +143,7 @@ pub async fn detail(
             .collect();
 
         Ok(Some(QuoteDocument {
+            recipient_name,
             reference: reference(&quote_id),
             title,
             description,

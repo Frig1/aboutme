@@ -4,9 +4,20 @@
 {% block head_meta %}<meta name="robots" content="noindex, nofollow" />{% endblock %}
 {% block title %}{% match form.id %}{% when Some with (_) %}Edit quote{% when None %}New quote{% endmatch %} — Frig{% endblock %}
 {% block main %}
-  <main class="min-w-0 flex-1" id="main" tabindex="-1" hx-history-elt>
+  <main class="min-w-0 flex-1" id="main" tabindex="-1" hx-history-elt data-wide-page>
     <div class="py-4 md:py-8">
-      <a class="inline-flex items-center gap-2 font-mono text-xs text-muted transition-colors hover:text-ink" href="/admin/quotes" hx-boost="true"><span aria-hidden="true">←</span> Dashboard</a>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <a class="inline-flex items-center gap-2 font-mono text-xs text-muted transition-colors hover:text-ink" href="/admin/quotes" hx-boost="true"><span aria-hidden="true">←</span> Dashboard</a>
+        {% if let Some(id) = form.id %}
+          <a class="inline-flex min-h-11 items-center px-3 text-sm hover:bg-surface" href="/admin/quotes/{{ id }}/preview" hx-boost="true">
+            <svg class="mr-1.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+            Preview
+          </a>
+        {% endif %}
+      </div>
       <header class="pt-4 pb-5 md:pt-5">
         <h1 class="text-3xl font-medium tracking-tight">{% match form.id %}{% when Some with (_) %}Edit quote{% when None %}Create quote{% endmatch %}</h1>
       </header>
@@ -59,7 +70,7 @@
         <footer class="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-canvas/95 px-5 py-2 backdrop-blur-md">
           <div>
             <p class="font-mono text-xs text-muted">Total</p>
-            <p class="text-lg font-medium tabular-nums"><output data-total-price>€ 0,00</output> <span class="ml-2 font-mono text-xs font-normal text-muted"><output data-total-rate>—</output></span></p>
+            <p class="min-h-7 text-lg font-medium tabular-nums"><output data-total-price></output> <span class="ml-2 font-mono text-xs font-normal text-muted"><output data-total-rate></output></span></p>
           </div>
           <div class="ml-auto flex gap-1">
             <a class="inline-flex min-h-11 items-center px-3 text-sm hover:bg-surface" href="/admin/quotes" hx-boost="true">Cancel</a>

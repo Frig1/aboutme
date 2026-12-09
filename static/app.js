@@ -52,7 +52,6 @@ setInterval(updateClock, 30_000);
 function initMain(focus = false) {
   revealObserver?.disconnect();
   sectionObserver?.disconnect();
-  document.querySelector("[data-shell]")?.toggleAttribute("data-wide", location.pathname.startsWith("/admin/"));
 
   revealObserver = new IntersectionObserver(
     (entries) => entries.forEach((entry) => entry.isIntersecting && (entry.target.dataset.visible = "true")),
@@ -118,10 +117,12 @@ function initQuoteDashboard() {
   });
 }
 
+const initializedQuoteForms = new WeakSet();
+
 function initQuoteForm() {
   const form = document.querySelector("[data-quote-form]");
-  if (!form || form.dataset.ready) return;
-  form.dataset.ready = "true";
+  if (!form || initializedQuoteForms.has(form)) return;
+  initializedQuoteForms.add(form);
   const sections = form.querySelector("[data-sections]");
   const template = document.querySelector("[data-section-template]");
 
@@ -183,6 +184,8 @@ function initQuoteForm() {
 }
 
 initMain();
+document.addEventListener("htmx:after:swap", initQuoteForm);
+document.addEventListener("htmx:after:history", initQuoteForm);
 document.addEventListener("htmx:after:settle", (event) => {
   if (event.detail.newContent?.some((element) => element.id === "main")) initMain(true);
 });

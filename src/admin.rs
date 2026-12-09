@@ -11,7 +11,10 @@ use axum::{
 use axum_extra::extract::CookieJar;
 use serde::Deserialize;
 
-use crate::{AppState, PageError, auth, internal_error, is_htmx, quotes, render, require_account};
+use crate::{
+    AppState, PageError, QuoteTemplate, auth, internal_error, is_htmx, quotes, render,
+    require_account,
+};
 
 #[derive(Template)]
 #[template(path = "admin/quotes.html")]
@@ -43,6 +46,7 @@ pub(crate) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/admin/quotes", get(index))
         .route("/admin/quotes/new", get(new).post(create))
+        .route("/admin/quotes/{id}/preview", get(preview))
         .route("/admin/quotes/{id}/edit", get(edit).post(update))
         .route("/admin/quotes/{id}/visibility", post(toggle_visibility))
         .route("/admin/quotes/{id}/delete", post(delete))
@@ -97,6 +101,30 @@ async fn edit(
         form,
         recipient: Some(recipient),
     })
+}
+
+async fn preview(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, PageError> {
+    let path = format!("/admin/quotes/{id}/preview");
+    let account = require_admin(&state, &jar, &path, is_htmx(&headers)).await?;
+    let quote = quotes::admin_preview(&state.auth, id.clone())
+        .await
+        .map_err(internal_error)?
+        .ok_or(PageError::NotFound)?;
+    let mut response = render(QuoteTemplate {
+        account: Some(account),
+        quote,
+        preview_id: Some(id),
+    })?;
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    Ok(response)
 }
 
 async fn create(

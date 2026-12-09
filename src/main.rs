@@ -63,6 +63,7 @@ struct QuotesTemplate {
 struct QuoteTemplate {
     account: Option<auth::AccountView>,
     quote: quotes::QuoteDocument,
+    preview_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -232,6 +233,7 @@ async fn quote_detail(
     render(QuoteTemplate {
         account: Some(account),
         quote,
+        preview_id: None,
     })
 }
 
