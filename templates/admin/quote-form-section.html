@@ -1,0 +1,32 @@
+{% macro render(index, number, title, description, min_hours, max_hours, price_euros) %}
+  <fieldset class="relative grid min-w-0 gap-2 border-t border-line py-10" data-quote-section>
+    <legend class="mx-auto px-3 text-center font-mono text-xs text-muted">Section <span data-section-number>{{ number }}</span></legend>
+    <div class="absolute -top-2 right-0 flex -translate-y-1/2 bg-canvas pl-2 sm:gap-1">
+      <button class="grid h-9 w-7 cursor-pointer place-items-center hover:bg-surface sm:w-9" type="button" data-move-up aria-label="Move section up">↑</button>
+      <button class="grid h-9 w-7 cursor-pointer place-items-center hover:bg-surface sm:w-9" type="button" data-move-down aria-label="Move section down">↓</button>
+      <button class="grid h-9 w-7 cursor-pointer place-items-center text-muted hover:bg-surface hover:text-ink disabled:opacity-40 sm:w-9" type="button" data-remove-section aria-label="Remove section" title="Remove section">
+        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+        </svg>
+      </button>
+    </div>
+    <div class="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4">
+      <div class="grid min-w-0 gap-2">
+        <input aria-label="Title" placeholder="Title" class="h-9 min-w-0 border border-line bg-transparent px-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" name="sections.{{ index }}.title" value="{{ title }}" required />
+        <textarea aria-label="Description" placeholder="Description" class="min-h-16 min-w-0 border border-line bg-transparent px-2.5 py-2 text-sm placeholder:text-muted outline-none focus:border-accent" name="sections.{{ index }}.description" required>{{ description }}</textarea>
+      </div>
+      <div class="grid w-32 gap-2 [&_input]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none [&_input::-webkit-outer-spin-button]:appearance-none">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+          <input aria-label="Min hours" placeholder="Min" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.min_hours" value="{{ min_hours }}" min="1" step="1" required data-min-hours />
+          <span class="text-sm text-muted" aria-hidden="true">–</span>
+          <input aria-label="Max hours" placeholder="Max" class="h-9 min-w-0 border border-line bg-transparent px-1 text-center text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.max_hours" value="{{ max_hours }}" min="1" step="1" data-max-hours />
+        </div>
+        <div class="relative">
+          <input aria-label="Price (€)" placeholder="Price" class="h-9 w-full min-w-0 border border-line bg-transparent pr-7 pl-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.price_euros" value="{{ price_euros }}" min="0" step="1" required data-price-euros />
+          <span class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-muted" aria-hidden="true">€</span>
+        </div>
+        <p class="font-mono text-xs text-muted"><output data-section-rate>—</output></p>
+      </div>
+    </div>
+  </fieldset>
+{% endmacro %}

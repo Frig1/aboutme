@@ -1,9 +1,9 @@
-<div class="flex items-center gap-3 border border-line bg-surface/40 p-3">
+<div class="flex items-center gap-2">
   {% match recipient.avatar_url %}
     {% when Some with (avatar_url) %}
-      <img class="size-9 shrink-0 rounded-full bg-surface object-cover" src="{{ avatar_url }}" alt="" width="36" height="36" referrerpolicy="no-referrer" />
+      <img class="size-7 shrink-0 rounded-full bg-surface object-cover" src="{{ avatar_url }}" alt="" width="28" height="28" referrerpolicy="no-referrer" />
     {% when None %}
-      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-surface font-mono text-xs" aria-hidden="true">{{ recipient.initial }}</span>
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-surface font-mono text-xs" aria-hidden="true">{{ recipient.initial }}</span>
   {% endmatch %}
   <div class="min-w-0">
     {% match recipient.display_name %}
