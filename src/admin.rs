@@ -5,7 +5,7 @@ use axum::{
     Router,
     extract::{Form, Path, Query, State},
     http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Redirect, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use axum_extra::extract::CookieJar;
@@ -39,7 +39,7 @@ struct RecipientTemplate {
 
 #[derive(Deserialize)]
 struct RecipientQuery {
-    discord_id: String,
+    recipient: String,
 }
 
 pub(crate) fn router() -> Router<Arc<AppState>> {
@@ -94,13 +94,11 @@ async fn edit(
         .await
         .map_err(internal_error)?
         .ok_or(PageError::NotFound)?;
-    let recipient = quotes::recipient(&state.auth, form.discord_id.clone())
-        .await
-        .map_err(internal_error)?;
+    let recipient = form_recipient(&state, &form).await?;
     render(QuoteFormTemplate {
         account: Some(account),
         form,
-        recipient: Some(recipient),
+        recipient,
     })
 }
 
@@ -211,15 +209,7 @@ async fn save(
     {
         Ok(_) => Ok(Redirect::to("/admin/quotes").into_response()),
         Err(form) => {
-            let recipient = if form.discord_id.is_empty() {
-                None
-            } else {
-                Some(
-                    quotes::recipient(&state.auth, form.discord_id.clone())
-                        .await
-                        .map_err(internal_error)?,
-                )
-            };
+            let recipient = form_recipient(state, &form).await?;
             let mut response = render(QuoteFormTemplate {
                 account: Some(account),
                 form,
@@ -263,6 +253,19 @@ async fn delete(
     Ok(Redirect::to("/admin/quotes").into_response())
 }
 
+async fn form_recipient(
+    state: &AppState,
+    form: &quotes::QuoteForm,
+) -> Result<Option<quotes::RecipientView>, PageError> {
+    if form.discord_id.is_empty() {
+        return Ok(None);
+    }
+    quotes::recipient(&state.auth, form.discord_id.clone())
+        .await
+        .map(Some)
+        .map_err(internal_error)
+}
+
 async fn recipient(
     State(state): State<Arc<AppState>>,
     jar: CookieJar,
@@ -270,8 +273,17 @@ async fn recipient(
     Query(query): Query<RecipientQuery>,
 ) -> Result<Response, PageError> {
     require_admin(&state, &jar, "/admin/quotes/new", is_htmx(&headers)).await?;
+    let value = query.recipient.trim();
+    if !quotes::is_discord_id(value) {
+        return Ok(Html(if value.is_empty() {
+            "<p class=\"font-mono text-xs text-muted\">Enter a Discord ID or a recipient name.</p>"
+        } else {
+            "<p class=\"font-mono text-xs text-muted\">Name only. This quote can be shared as a PDF.</p>"
+        })
+        .into_response());
+    }
     render(RecipientTemplate {
-        recipient: quotes::recipient(&state.auth, query.discord_id)
+        recipient: quotes::recipient(&state.auth, value.to_owned())
             .await
             .map_err(internal_error)?,
     })

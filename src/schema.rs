@@ -19,12 +19,13 @@ diesel::table! {
 diesel::table! {
     quotes (id) {
         id -> Text,
-        user_id -> Text,
+        user_id -> Nullable<Text>,
         title -> Text,
         description -> Text,
         is_visible -> Bool,
         created_at -> BigInt,
         updated_at -> BigInt,
+        recipient_name -> Nullable<Text>,
     }
 }
 

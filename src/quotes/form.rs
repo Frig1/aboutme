@@ -3,6 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 pub struct QuoteForm {
     pub id: Option<String>,
     pub discord_id: String,
+    pub recipient_name: Option<String>,
     pub title: String,
     pub description: String,
     pub is_visible: bool,
@@ -19,7 +20,8 @@ pub struct QuoteFormSection {
 }
 
 pub(super) struct QuoteInput {
-    pub discord_id: String,
+    pub discord_id: Option<String>,
+    pub recipient_name: Option<String>,
     pub title: String,
     pub description: String,
     pub is_visible: bool,
@@ -39,11 +41,20 @@ impl QuoteForm {
         Self {
             id: None,
             discord_id: String::new(),
+            recipient_name: None,
             title: String::new(),
             description: String::new(),
             is_visible: false,
             sections: vec![QuoteFormSection::empty()],
             error: None,
+        }
+    }
+
+    pub(crate) fn recipient_input(&self) -> &str {
+        if self.discord_id.is_empty() {
+            self.recipient_name.as_deref().unwrap_or_default()
+        } else {
+            &self.discord_id
         }
     }
 
@@ -65,9 +76,21 @@ impl QuoteForm {
             })
             .collect();
 
+        let (discord_id, recipient_name) = match fields.get("recipient") {
+            Some(recipient) if is_discord_id(recipient.trim()) => {
+                (recipient.trim().to_owned(), None)
+            }
+            Some(recipient) => (String::new(), Some(recipient.clone())),
+            None => (
+                field(fields, "discord_id"),
+                fields.get("recipient_name").cloned(),
+            ),
+        };
+
         Self {
             id,
-            discord_id: field(fields, "discord_id"),
+            discord_id,
+            recipient_name,
             title: field(fields, "title"),
             description: field(fields, "description"),
             is_visible: fields.contains_key("is_visible"),
@@ -78,10 +101,17 @@ impl QuoteForm {
 
     pub(super) fn validate(&mut self) -> Result<QuoteInput, ()> {
         let discord_id = self.discord_id.trim();
-        if !(17..=20).contains(&discord_id.len())
-            || !discord_id.bytes().all(|byte| byte.is_ascii_digit())
-        {
+        if !discord_id.is_empty() && !is_discord_id(discord_id) {
             return self.invalid("Enter a valid Discord ID.");
+        }
+        let recipient_name = self.recipient_name.as_deref();
+        if discord_id.is_empty() && recipient_name.is_none_or(|name| name.trim().is_empty()) {
+            return self.invalid("Enter a recipient name or Discord ID.");
+        }
+        if recipient_name
+            .is_some_and(|name| name.chars().count() > 120 || name.chars().any(char::is_control))
+        {
+            return self.invalid("Enter a recipient name on one line, up to 120 characters.");
         }
         if self.title.trim().is_empty() || self.description.trim().is_empty() {
             return self.invalid("Title and description are required.");
@@ -131,10 +161,11 @@ impl QuoteForm {
         }
 
         Ok(QuoteInput {
-            discord_id: discord_id.into(),
+            discord_id: (!discord_id.is_empty()).then(|| discord_id.to_owned()),
+            recipient_name: recipient_name.map(str::to_owned),
             title: self.title.trim().into(),
             description: self.description.trim().into(),
-            is_visible: self.is_visible,
+            is_visible: self.is_visible && !discord_id.is_empty(),
             sections,
         })
     }
@@ -155,6 +186,12 @@ impl QuoteFormSection {
             price_euros: String::new(),
         }
     }
+}
+
+pub(crate) fn is_discord_id(value: &str) -> bool {
+    (17..=20).contains(&value.len())
+        && value.bytes().all(|byte| byte.is_ascii_digit())
+        && value.parse::<u64>().is_ok()
 }
 
 fn field(fields: &HashMap<String, String>, name: &str) -> String {

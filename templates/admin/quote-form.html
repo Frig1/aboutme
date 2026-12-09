@@ -63,19 +63,21 @@
           <h2 class="text-xl font-medium tracking-tight" id="details-title">Details</h2>
           <div class="grid items-start gap-3 md:grid-cols-2">
             <div class="grid min-w-0 gap-2">
-              <input aria-label="Discord ID" placeholder="Discord ID" class="h-9 min-w-0 border border-line bg-transparent px-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" name="discord_id" value="{{ form.discord_id }}" inputmode="numeric" pattern="[0-9]{17,20}" required hx-get="/admin/recipient" hx-trigger="input changed delay:300ms" hx-include="this" hx-target="#recipient-preview" hx-select="unset" hx-swap="innerHTML" />
-              <div id="recipient-preview">
-                {% match recipient %}
-                  {% when Some with (recipient) %}{% include "admin/recipient.html" %}
-                  {% when None %}<p class="font-mono text-xs text-muted">Enter a Discord ID to identify an existing account.</p>
-                {% endmatch %}
+              <input aria-label="Recipient" placeholder="Discord ID or recipient name" class="h-9 min-w-0 border border-line bg-transparent px-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" name="recipient" value="{{ form.recipient_input() }}" maxlength="120" required hx-get="/admin/recipient" hx-trigger="recipient-lookup" hx-include="this" hx-target="#recipient-preview" hx-select="unset" hx-swap="innerHTML" />
+              {% let empty_hint = "Enter a Discord ID or a recipient name." %}
+              {% let name_hint = "Name only. This quote can be shared as a PDF." %}
+              <div aria-live="polite">
+                <p class="font-mono text-xs text-muted" data-recipient-hint data-empty-message="{{ empty_hint }}" data-name-message="{{ name_hint }}"{% if recipient.is_some() %} hidden{% endif %}>{% if form.recipient_input().trim().is_empty() %}{{ empty_hint }}{% else %}{{ name_hint }}{% endif %}</p>
+                <div id="recipient-preview"{% if recipient.is_none() %} hidden{% endif %}>
+                  {% if let Some(recipient) = recipient %}{% include "admin/recipient.html" %}{% endif %}
+                </div>
               </div>
             </div>
             <input aria-label="Title" placeholder="Title" class="h-9 min-w-0 border border-line bg-transparent px-2.5 text-sm placeholder:text-muted outline-none focus:border-accent" name="title" value="{{ form.title }}" required />
           </div>
           <textarea aria-label="Description" placeholder="Description" class="min-h-16 min-w-0 border border-line bg-transparent px-2.5 py-2 text-sm placeholder:text-muted outline-none focus:border-accent" name="description" required>{{ form.description }}</textarea>
           <label class="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-            <input class="size-4 accent-accent" type="checkbox" name="is_visible"{% if form.is_visible %} checked{% endif %} />
+            <input class="size-4 accent-accent" type="checkbox" name="is_visible"{% if form.discord_id.is_empty() %} disabled{% endif %}{% if form.is_visible %} checked{% endif %} />
             Visible to recipient
           </label>
         </section>

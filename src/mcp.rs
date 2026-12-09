@@ -38,8 +38,10 @@ struct QuoteId {
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 struct QuoteWrite {
-    /// Discord user ID of the recipient.
+    /// Discord user ID of the recipient, or an empty string for a name-only recipient.
     discord_id: String,
+    /// Required for name-only recipients. For a linked account, omit to keep its current quote name or pass an empty string to clear it.
+    recipient_name: Option<String>,
     /// Short quote title.
     title: String,
     /// Overall quote description.
@@ -179,6 +181,7 @@ impl QuoteWrite {
         quotes::QuoteForm {
             id,
             discord_id: self.discord_id,
+            recipient_name: self.recipient_name,
             title: self.title,
             description: self.description,
             is_visible: self.is_visible,
@@ -230,6 +233,7 @@ impl TryFrom<quotes::QuoteForm> for QuoteRead {
             id,
             quote: QuoteWrite {
                 discord_id: form.discord_id,
+                recipient_name: form.recipient_name,
                 title: form.title,
                 description: form.description,
                 is_visible: form.is_visible,

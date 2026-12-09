@@ -125,6 +125,34 @@ function initQuoteForm() {
   initializedQuoteForms.add(form);
   const sections = form.querySelector("[data-sections]");
   const template = document.querySelector("[data-section-template]");
+  const recipient = form.elements.recipient;
+  if (recipient) {
+    const visibility = form.elements.is_visible;
+    const hint = form.querySelector("[data-recipient-hint]");
+    const preview = form.querySelector("#recipient-preview");
+    let lookupTimer;
+
+    function updateRecipient(lookup) {
+      const value = recipient.value.trim();
+      const linked = /^[0-9]{17,20}$/.test(value) && BigInt(value) <= 18446744073709551615n;
+      visibility.disabled = !linked;
+      hint.hidden = linked;
+      hint.textContent = value ? hint.dataset.nameMessage : hint.dataset.emptyMessage;
+      preview.hidden = !linked;
+
+      if (lookup) {
+        clearTimeout(lookupTimer);
+        recipient.dispatchEvent(new Event("htmx:abort"));
+        preview.replaceChildren();
+        if (linked) {
+          lookupTimer = setTimeout(() => recipient.dispatchEvent(new Event("recipient-lookup")), 300);
+        }
+      }
+    }
+
+    recipient.addEventListener("input", () => updateRecipient(true));
+    updateRecipient(false);
+  }
 
   function update() {
     const rows = [...sections.querySelectorAll("[data-quote-section]")];

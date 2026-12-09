@@ -1,6 +1,9 @@
 use std::{collections::HashMap, error::Error, io::Error as IoError};
 
-use diesel::{Connection, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl};
+use diesel::{
+    Connection, ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl,
+    RunQueryDsl,
+};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
@@ -19,6 +22,7 @@ pub use admin::{
     AdminQuoteListItem, RecipientView, delete, edit_form, list as admin_list, recipient, save,
     toggle_visibility,
 };
+pub(crate) use form::is_discord_id;
 pub use form::{QuoteForm, QuoteFormSection};
 
 type QuoteResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -89,9 +93,10 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
                     quotes::id,
                     quotes::title,
                     quotes::description,
+                    quotes::recipient_name,
                     quotes::updated_at,
                 ))
-                .load::<(String, String, String, i64)>(connection)?;
+                .load::<(String, String, String, Option<String>, i64)>(connection)?;
 
             let mut sections = HashMap::<String, Vec<SectionRow>>::new();
             for (id, section) in quote_sections::table
@@ -115,10 +120,17 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
             }
 
             rows.into_iter()
-                .map(|(id, title, description, updated_at)| {
+                .map(|(id, title, description, recipient_name, updated_at)| {
                     let rows = sections.get(&id).map_or(&[][..], Vec::as_slice);
                     Ok(QuoteListItem {
-                        reference: reference(&id, &user_id, &title, &description, rows)?,
+                        reference: reference(
+                            &id,
+                            &user_id,
+                            recipient_name.as_deref(),
+                            &title,
+                            &description,
+                            rows,
+                        )?,
                         id,
                         title,
                         description,
@@ -156,7 +168,7 @@ async fn load_document(
         let mut connection = auth::connection(&pool)?;
         connection.transaction(|connection| {
             let mut query = quotes::table
-                .inner_join(users::table)
+                .left_join(users::table)
                 .filter(quotes::id.eq(&quote_id))
                 .into_boxed();
             if let Some(recipient_id) = recipient_id {
@@ -167,20 +179,44 @@ async fn load_document(
             let quote = query
                 .select((
                     quotes::user_id,
-                    users::display_name,
+                    users::display_name.nullable(),
+                    quotes::recipient_name,
                     quotes::title,
                     quotes::description,
                     quotes::created_at,
                     quotes::updated_at,
                 ))
-                .first::<(String, String, String, String, i64, i64)>(connection)
+                .first::<(
+                    Option<String>,
+                    Option<String>,
+                    Option<String>,
+                    String,
+                    String,
+                    i64,
+                    i64,
+                )>(connection)
                 .optional()?;
-            let Some((user_id, recipient_name, title, description, created_at, updated_at)) = quote
+            let Some((
+                user_id,
+                display_name,
+                recipient_name,
+                title,
+                description,
+                created_at,
+                updated_at,
+            )) = quote
             else {
                 return Ok(None);
             };
             let rows = section_rows(connection, &quote_id)?;
-            let reference = reference(&quote_id, &user_id, &title, &description, &rows)?;
+            let reference = reference(
+                &quote_id,
+                user_id.as_deref().unwrap_or_default(),
+                recipient_name.as_deref(),
+                &title,
+                &description,
+                &rows,
+            )?;
             let total_cents = rows.iter().try_fold(0_i64, |total, row| {
                 total
                     .checked_add(row.4)
@@ -201,7 +237,7 @@ async fn load_document(
                 .collect();
 
             Ok(Some(QuoteDocument {
-                recipient_name,
+                recipient_name: recipient_name.or(display_name).unwrap_or_default(),
                 reference,
                 title,
                 description,
@@ -235,12 +271,18 @@ fn section_rows(
 fn reference(
     id: &str,
     recipient_id: &str,
+    recipient_name: Option<&str>,
     title: &str,
     description: &str,
     sections: &[SectionRow],
 ) -> Result<String, serde_json::Error> {
     // Keep this tuple stable so an unchanged document retains its reference across deployments.
-    let content = serde_json::to_vec(&("quote-v1", recipient_id, title, description, sections))?;
+    let content = match recipient_name {
+        Some(name) => {
+            serde_json::to_vec(&("quote-v2", recipient_id, name, title, description, sections))?
+        }
+        None => serde_json::to_vec(&("quote-v1", recipient_id, title, description, sections))?,
+    };
     let identity = base32_prefix(Sha256::digest(id.as_bytes()).into());
     let version = base32_prefix(Sha256::digest(content).into());
     Ok(format!("QUO-{identity}{version}"))

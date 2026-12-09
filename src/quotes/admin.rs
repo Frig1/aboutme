@@ -1,5 +1,6 @@
 use diesel::{
-    Connection, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, insert_into,
+    Connection, ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl,
+    RunQueryDsl, insert_into,
 };
 use serde::Serialize;
 
@@ -45,7 +46,7 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
         let mut connection = auth::connection(&pool)?;
         connection.transaction(|connection| {
             let rows = quotes::table
-                .inner_join(users::table)
+                .left_join(users::table)
                 .order((quotes::updated_at.desc(), quotes::id.desc()))
                 .select((
                     quotes::id,
@@ -53,9 +54,10 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     quotes::description,
                     quotes::is_visible,
                     quotes::updated_at,
-                    users::discord_id,
-                    users::display_name,
-                    users::avatar_hash,
+                    quotes::user_id,
+                    users::display_name.nullable(),
+                    quotes::recipient_name,
+                    users::avatar_hash.nullable(),
                 ))
                 .load::<(
                     String,
@@ -63,8 +65,9 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     String,
                     bool,
                     i64,
-                    String,
-                    String,
+                    Option<String>,
+                    Option<String>,
+                    Option<String>,
                     Option<String>,
                 )>(connection)?;
 
@@ -78,22 +81,27 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                 updated_at,
                 discord_id,
                 display_name,
+                recipient_name,
                 avatar_hash,
             ) in rows
             {
                 let sections = section_rows(connection, &id)?;
-                let name = if display_name == discord_id {
-                    discord_id.clone()
-                } else {
-                    display_name
-                };
+                let discord_id = discord_id.unwrap_or_default();
+                let name = recipient_name.clone().or(display_name).unwrap_or_default();
                 let timed_sections = sections.iter().filter(|row| has_estimate(row.2, row.3));
                 let hourly_euros = timed_sections
                     .clone()
                     .map(|row| row.4 / 100)
                     .reduce(|total, price| total + price);
                 items.push(AdminQuoteListItem {
-                    reference: reference(&id, &discord_id, &title, &description, &sections)?,
+                    reference: reference(
+                        &id,
+                        &discord_id,
+                        recipient_name.as_deref(),
+                        &title,
+                        &description,
+                        &sections,
+                    )?,
                     recipient_avatar: avatar_hash.map(|hash| avatar_url(&discord_id, &hash)),
                     recipient_initial: initial(&name),
                     recipient_name: name,
@@ -124,13 +132,14 @@ pub async fn edit_form(auth: &Auth, quote_id: String) -> QuoteResult<Option<Quot
             .filter(quotes::id.eq(&quote_id))
             .select((
                 quotes::user_id,
+                quotes::recipient_name,
                 quotes::title,
                 quotes::description,
                 quotes::is_visible,
             ))
-            .first::<(String, String, String, bool)>(&mut connection)
+            .first::<(Option<String>, Option<String>, String, String, bool)>(&mut connection)
             .optional()?;
-        let Some((discord_id, title, description, is_visible)) = quote else {
+        let Some((discord_id, recipient_name, title, description, is_visible)) = quote else {
             return Ok(None);
         };
         let sections = section_rows(&mut connection, &quote_id)?
@@ -147,7 +156,8 @@ pub async fn edit_form(auth: &Auth, quote_id: String) -> QuoteResult<Option<Quot
             .collect();
         Ok(Some(QuoteForm {
             id: Some(quote_id),
-            discord_id,
+            discord_id: discord_id.unwrap_or_default(),
+            recipient_name,
             title,
             description,
             is_visible,
@@ -170,23 +180,29 @@ pub async fn save(auth: &Auth, mut form: QuoteForm) -> QuoteResult<Result<String
         connection
             .transaction::<_, diesel::result::Error, _>(|connection| {
                 let timestamp = auth::now();
-                insert_into(users::table)
-                    .values((
-                        users::discord_id.eq(&input.discord_id),
-                        users::display_name.eq(&input.discord_id),
-                        users::avatar_hash.eq(Option::<String>::None),
-                        users::created_at.eq(timestamp),
-                    ))
-                    .on_conflict(users::discord_id)
-                    .do_nothing()
-                    .execute(connection)?;
+                if let Some(discord_id) = &input.discord_id {
+                    insert_into(users::table)
+                        .values((
+                            users::discord_id.eq(discord_id),
+                            users::display_name.eq(discord_id),
+                            users::avatar_hash.eq(Option::<String>::None),
+                            users::created_at.eq(timestamp),
+                        ))
+                        .on_conflict(users::discord_id)
+                        .do_nothing()
+                        .execute(connection)?;
+                }
 
                 let id = match quote_id {
                     Some(id) => update_quote(connection, &id, &input, timestamp)?.then_some(id),
                     None => Some(
                         insert_into(quotes::table)
                             .values((
-                                quotes::user_id.eq(&input.discord_id),
+                                quotes::user_id.eq(input.discord_id.as_deref()),
+                                quotes::recipient_name.eq(input
+                                    .recipient_name
+                                    .as_deref()
+                                    .filter(|name| !name.trim().is_empty())),
                                 quotes::title.eq(&input.title),
                                 quotes::description.eq(&input.description),
                                 quotes::is_visible.eq(input.is_visible),
@@ -224,15 +240,18 @@ pub async fn toggle_visibility(auth: &Auth, quote_id: String) -> QuoteResult<boo
             .first::<bool>(&mut connection)
             .optional()?;
         match visible {
-            Some(visible) => {
-                diesel::update(quotes::table.find(quote_id))
-                    .set((
-                        quotes::is_visible.eq(!visible),
-                        quotes::updated_at.eq(auth::now()),
-                    ))
-                    .execute(&mut connection)?;
-                Ok(true)
-            }
+            Some(visible) => diesel::update(
+                quotes::table
+                    .find(quote_id)
+                    .filter(quotes::user_id.is_not_null()),
+            )
+            .set((
+                quotes::is_visible.eq(!visible),
+                quotes::updated_at.eq(auth::now()),
+            ))
+            .execute(&mut connection)
+            .map(|changed| changed > 0)
+            .map_err(Into::into),
             None => Ok(false),
         }
     })
@@ -276,9 +295,20 @@ fn update_quote(
     input: &QuoteInput,
     timestamp: i64,
 ) -> Result<bool, diesel::result::Error> {
+    let recipient_name = match &input.recipient_name {
+        Some(name) => (!name.trim().is_empty()).then(|| name.clone()),
+        None => quotes::table
+            .find(id)
+            .filter(quotes::user_id.eq(input.discord_id.as_deref()))
+            .select(quotes::recipient_name)
+            .first::<Option<String>>(connection)
+            .optional()?
+            .flatten(),
+    };
     let changed = diesel::update(quotes::table.find(id))
         .set((
-            quotes::user_id.eq(&input.discord_id),
+            quotes::user_id.eq(input.discord_id.as_deref()),
+            quotes::recipient_name.eq(recipient_name),
             quotes::title.eq(&input.title),
             quotes::description.eq(&input.description),
             quotes::is_visible.eq(input.is_visible),
