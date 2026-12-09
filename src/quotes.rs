@@ -1,6 +1,7 @@
-use std::{error::Error, io::Error as IoError};
+use std::{collections::HashMap, error::Error, io::Error as IoError};
 
-use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl};
+use diesel::{Connection, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl};
+use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
 use crate::{
@@ -54,28 +55,53 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
     let pool = auth.pool();
     tokio::task::spawn_blocking(move || -> QuoteResult<Vec<QuoteListItem>> {
         let mut connection = auth::connection(&pool)?;
-        let rows = quotes::table
-            .filter(quotes::user_id.eq(user_id))
-            .filter(quotes::is_visible.eq(true))
-            .order((quotes::updated_at.desc(), quotes::id.desc()))
-            .select((
-                quotes::id,
-                quotes::title,
-                quotes::description,
-                quotes::updated_at,
-            ))
-            .load::<(String, String, String, i64)>(&mut connection)?;
+        connection.transaction(|connection| {
+            let rows = quotes::table
+                .filter(quotes::user_id.eq(&user_id))
+                .filter(quotes::is_visible.eq(true))
+                .order((quotes::updated_at.desc(), quotes::id.desc()))
+                .select((
+                    quotes::id,
+                    quotes::title,
+                    quotes::description,
+                    quotes::updated_at,
+                ))
+                .load::<(String, String, String, i64)>(connection)?;
 
-        Ok(rows
-            .into_iter()
-            .map(|(id, title, description, updated_at)| QuoteListItem {
-                reference: reference(&id),
-                id,
-                title,
-                description,
-                updated_at: date(updated_at),
-            })
-            .collect())
+            let mut sections = HashMap::<String, Vec<SectionRow>>::new();
+            for (id, section) in quote_sections::table
+                .inner_join(quotes::table)
+                .filter(quotes::user_id.eq(&user_id))
+                .filter(quotes::is_visible.eq(true))
+                .order(quote_sections::position.asc())
+                .select((
+                    quote_sections::quote_id,
+                    (
+                        quote_sections::title,
+                        quote_sections::description,
+                        quote_sections::estimate_min_minutes,
+                        quote_sections::estimate_max_minutes,
+                        quote_sections::price_cents,
+                    ),
+                ))
+                .load::<(String, SectionRow)>(connection)?
+            {
+                sections.entry(id).or_default().push(section);
+            }
+
+            rows.into_iter()
+                .map(|(id, title, description, updated_at)| {
+                    let rows = sections.get(&id).map_or(&[][..], Vec::as_slice);
+                    Ok(QuoteListItem {
+                        reference: reference(&id, &user_id, &title, &description, rows)?,
+                        id,
+                        title,
+                        description,
+                        updated_at: date(updated_at),
+                    })
+                })
+                .collect()
+        })
     })
     .await?
 }
@@ -103,58 +129,63 @@ async fn load_document(
     let pool = auth.pool();
     tokio::task::spawn_blocking(move || -> QuoteResult<Option<QuoteDocument>> {
         let mut connection = auth::connection(&pool)?;
-        let mut query = quotes::table
-            .inner_join(users::table)
-            .filter(quotes::id.eq(&quote_id))
-            .into_boxed();
-        if let Some(recipient_id) = recipient_id {
-            query = query
-                .filter(quotes::user_id.eq(recipient_id))
-                .filter(quotes::is_visible.eq(true));
-        }
-        let quote = query
-            .select((
-                users::display_name,
-                quotes::title,
-                quotes::description,
-                quotes::created_at,
-                quotes::updated_at,
-            ))
-            .first::<(String, String, String, i64, i64)>(&mut connection)
-            .optional()?;
-        let Some((recipient_name, title, description, created_at, updated_at)) = quote else {
-            return Ok(None);
-        };
-        let rows = section_rows(&mut connection, &quote_id)?;
-        let total_cents = rows.iter().try_fold(0_i64, |total, row| {
-            total
-                .checked_add(row.4)
-                .ok_or_else(|| IoError::other("quote total overflow"))
-        })?;
-        let sections = rows
-            .into_iter()
-            .enumerate()
-            .map(
-                |(index, (title, description, minimum, maximum, price_cents))| QuoteSection {
-                    number: index + 1,
-                    title,
-                    description,
-                    estimate: estimate(minimum, maximum),
-                    price: price(price_cents),
-                },
-            )
-            .collect();
+        connection.transaction(|connection| {
+            let mut query = quotes::table
+                .inner_join(users::table)
+                .filter(quotes::id.eq(&quote_id))
+                .into_boxed();
+            if let Some(recipient_id) = recipient_id {
+                query = query
+                    .filter(quotes::user_id.eq(recipient_id))
+                    .filter(quotes::is_visible.eq(true));
+            }
+            let quote = query
+                .select((
+                    quotes::user_id,
+                    users::display_name,
+                    quotes::title,
+                    quotes::description,
+                    quotes::created_at,
+                    quotes::updated_at,
+                ))
+                .first::<(String, String, String, String, i64, i64)>(connection)
+                .optional()?;
+            let Some((user_id, recipient_name, title, description, created_at, updated_at)) = quote
+            else {
+                return Ok(None);
+            };
+            let rows = section_rows(connection, &quote_id)?;
+            let reference = reference(&quote_id, &user_id, &title, &description, &rows)?;
+            let total_cents = rows.iter().try_fold(0_i64, |total, row| {
+                total
+                    .checked_add(row.4)
+                    .ok_or_else(|| IoError::other("quote total overflow"))
+            })?;
+            let sections = rows
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(index, (title, description, minimum, maximum, price_cents))| QuoteSection {
+                        number: index + 1,
+                        title,
+                        description,
+                        estimate: estimate(minimum, maximum),
+                        price: price(price_cents),
+                    },
+                )
+                .collect();
 
-        Ok(Some(QuoteDocument {
-            recipient_name,
-            reference: reference(&quote_id),
-            title,
-            description,
-            created_at: date(created_at),
-            updated_at: date(updated_at),
-            sections,
-            total: price(total_cents),
-        }))
+            Ok(Some(QuoteDocument {
+                recipient_name,
+                reference,
+                title,
+                description,
+                created_at: date(created_at),
+                updated_at: date(updated_at),
+                sections,
+                total: price(total_cents),
+            }))
+        })
     })
     .await?
 }
@@ -176,8 +207,28 @@ fn section_rows(
         .load(connection)
 }
 
-fn reference(id: &str) -> String {
-    format!("QUO-{}", id.get(..8).unwrap_or(id).to_uppercase())
+fn reference(
+    id: &str,
+    recipient_id: &str,
+    title: &str,
+    description: &str,
+    sections: &[SectionRow],
+) -> Result<String, serde_json::Error> {
+    // Keep this tuple stable so an unchanged document retains its reference across deployments.
+    let content = serde_json::to_vec(&("quote-v1", recipient_id, title, description, sections))?;
+    let identity = base32_prefix(Sha256::digest(id.as_bytes()).into());
+    let version = base32_prefix(Sha256::digest(content).into());
+    Ok(format!("QUO-{identity}{version}"))
+}
+
+fn base32_prefix(digest: [u8; 32]) -> String {
+    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let [a, b, c, d, ..] = digest;
+    let bits = u32::from_be_bytes([a, b, c, d]);
+    [27, 22, 17, 12]
+        .into_iter()
+        .map(|shift| char::from(ALPHABET[((bits >> shift) & 31) as usize]))
+        .collect()
 }
 
 fn date(timestamp: i64) -> String {

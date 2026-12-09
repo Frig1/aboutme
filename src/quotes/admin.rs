@@ -41,56 +41,70 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
     let pool = auth.pool();
     tokio::task::spawn_blocking(move || -> QuoteResult<Vec<AdminQuoteListItem>> {
         let mut connection = auth::connection(&pool)?;
-        let rows = quotes::table
-            .inner_join(users::table)
-            .order((quotes::updated_at.desc(), quotes::id.desc()))
-            .select((
-                quotes::id,
-                quotes::title,
-                quotes::is_visible,
-                quotes::updated_at,
-                users::discord_id,
-                users::display_name,
-                users::avatar_hash,
-            ))
-            .load::<(String, String, bool, i64, String, String, Option<String>)>(&mut connection)?;
-
-        let mut items = Vec::with_capacity(rows.len());
-        // ponytail: one tiny query per quote; group in SQL only if the dashboard grows large.
-        for (id, title, is_visible, updated_at, discord_id, display_name, avatar_hash) in rows {
-            let estimates = quote_sections::table
-                .filter(quote_sections::quote_id.eq(&id))
-                .order(quote_sections::position.asc())
+        connection.transaction(|connection| {
+            let rows = quotes::table
+                .inner_join(users::table)
+                .order((quotes::updated_at.desc(), quotes::id.desc()))
                 .select((
-                    quote_sections::estimate_min_minutes,
-                    quote_sections::estimate_max_minutes,
-                    quote_sections::price_cents,
+                    quotes::id,
+                    quotes::title,
+                    quotes::description,
+                    quotes::is_visible,
+                    quotes::updated_at,
+                    users::discord_id,
+                    users::display_name,
+                    users::avatar_hash,
                 ))
-                .load::<(i32, Option<i32>, i64)>(&mut connection)?;
-            let name = if display_name == discord_id {
-                discord_id.clone()
-            } else {
-                display_name
-            };
-            items.push(AdminQuoteListItem {
-                reference: reference(&id),
-                recipient_avatar: avatar_hash.map(|hash| avatar_url(&discord_id, &hash)),
-                recipient_initial: initial(&name),
-                recipient_name: name,
-                discord_id,
+                .load::<(
+                    String,
+                    String,
+                    String,
+                    bool,
+                    i64,
+                    String,
+                    String,
+                    Option<String>,
+                )>(connection)?;
+
+            let mut items = Vec::with_capacity(rows.len());
+            // ponytail: one tiny query per quote; group in SQL only if the dashboard grows large.
+            for (
                 id,
                 title,
+                description,
                 is_visible,
-                total_euros: estimates.iter().map(|row| row.2 / 100).sum(),
-                min_hours: estimates.iter().map(|row| row.0 / 60).sum(),
-                max_hours: estimates
-                    .iter()
-                    .map(|row| row.1.map(|value| value / 60))
-                    .sum(),
-                updated_at: date(updated_at),
-            });
-        }
-        Ok(items)
+                updated_at,
+                discord_id,
+                display_name,
+                avatar_hash,
+            ) in rows
+            {
+                let sections = section_rows(connection, &id)?;
+                let name = if display_name == discord_id {
+                    discord_id.clone()
+                } else {
+                    display_name
+                };
+                items.push(AdminQuoteListItem {
+                    reference: reference(&id, &discord_id, &title, &description, &sections)?,
+                    recipient_avatar: avatar_hash.map(|hash| avatar_url(&discord_id, &hash)),
+                    recipient_initial: initial(&name),
+                    recipient_name: name,
+                    discord_id,
+                    id,
+                    title,
+                    is_visible,
+                    total_euros: sections.iter().map(|row| row.4 / 100).sum(),
+                    min_hours: sections.iter().map(|row| row.2 / 60).sum(),
+                    max_hours: sections
+                        .iter()
+                        .map(|row| row.3.map(|value| value / 60))
+                        .sum(),
+                    updated_at: date(updated_at),
+                });
+            }
+            Ok(items)
+        })
     })
     .await?
 }
