@@ -128,11 +128,18 @@ async fn preview(
     Ok(response)
 }
 
+#[derive(Deserialize)]
+struct PdfQuery {
+    #[serde(default)]
+    lang: quotes::PdfLanguage,
+}
+
 async fn download_pdf(
     State(state): State<Arc<AppState>>,
     jar: CookieJar,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(query): Query<PdfQuery>,
 ) -> Result<Response, PageError> {
     let return_to = format!("/admin/quotes/{id}/edit");
     require_admin(&state, &jar, &return_to, is_htmx(&headers)).await?;
@@ -140,14 +147,19 @@ async fn download_pdf(
         .await
         .map_err(internal_error)?
         .ok_or(PageError::NotFound)?;
-    let filename = format!("attachment; filename=\"{}.pdf\"", quote.reference);
-    let pdf = tokio::task::spawn_blocking(move || quotes::render_pdf(quote))
+    let language = query.lang.code();
+    let filename = format!(
+        "attachment; filename=\"{}-{language}.pdf\"",
+        quote.reference
+    );
+    let pdf = tokio::task::spawn_blocking(move || quotes::render_pdf(quote, query.lang))
         .await
         .map_err(internal_error)?
         .map_err(internal_error)?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/pdf".into()),
+            (header::CONTENT_LANGUAGE, language.into()),
             (header::CONTENT_DISPOSITION, filename),
             (header::CACHE_CONTROL, "private, no-store".into()),
         ],

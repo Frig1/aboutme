@@ -13,7 +13,7 @@ mod admin;
 mod form;
 mod pdf;
 
-pub(crate) use pdf::render_pdf;
+pub(crate) use pdf::{PdfLanguage, render_pdf};
 
 pub use admin::{
     AdminQuoteListItem, RecipientView, delete, edit_form, list as admin_list, recipient, save,
@@ -47,8 +47,25 @@ pub struct QuoteSection {
     pub number: usize,
     pub title: String,
     pub description: String,
-    pub estimate: Option<String>,
+    pub estimate: Option<QuoteEstimate>,
     pub price: String,
+}
+
+pub struct QuoteEstimate {
+    minimum: i32,
+    maximum: Option<i32>,
+}
+
+impl QuoteEstimate {
+    pub(crate) fn format(&self, from: &str) -> String {
+        match self.maximum {
+            Some(maximum) if maximum > self.minimum => {
+                format!("{}–{}", duration(self.minimum), duration(maximum))
+            }
+            Some(_) => duration(self.minimum),
+            None => format!("{from} {}", duration(self.minimum)),
+        }
+    }
 }
 
 impl QuoteDocument {
@@ -257,17 +274,8 @@ fn has_estimate(minimum: i32, maximum: Option<i32>) -> bool {
     minimum > 0 || maximum.is_some_and(|value| value > 0)
 }
 
-fn estimate(minimum: i32, maximum: Option<i32>) -> Option<String> {
-    if !has_estimate(minimum, maximum) {
-        return None;
-    }
-    Some(match maximum {
-        Some(maximum) if maximum > minimum => {
-            format!("{}–{}", duration(minimum), duration(maximum))
-        }
-        Some(_) => duration(minimum),
-        None => format!("from {}", duration(minimum)),
-    })
+fn estimate(minimum: i32, maximum: Option<i32>) -> Option<QuoteEstimate> {
+    has_estimate(minimum, maximum).then_some(QuoteEstimate { minimum, maximum })
 }
 
 fn duration(minutes: i32) -> String {

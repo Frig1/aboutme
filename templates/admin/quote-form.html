@@ -17,12 +17,32 @@
               </svg>
               Preview
             </a>
-            <a class="inline-flex min-h-11 items-center gap-2 px-3 text-sm hover:bg-surface" href="/admin/quotes/{{ id }}/pdf" download>
+            <button class="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm hover:bg-surface" type="button" popovertarget="quote-pdf-languages">
               <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
               </svg>
               Export PDF
-            </a>
+            </button>
+            <div class="fixed inset-auto z-50 m-0 w-44 border border-line bg-canvas p-1 text-ink shadow-sm" id="quote-pdf-languages" popover data-popover-align="end">
+              <a class="flex min-h-10 items-center gap-2 px-3 text-sm hover:bg-surface" href="/admin/quotes/{{ id }}/pdf?lang=it" lang="it" download>
+                <svg class="h-3 w-5 shrink-0" viewBox="0 0 30 18" aria-hidden="true">
+                  <path fill="#009246" d="M0 0h10v18H0z" />
+                  <path fill="#fff" d="M10 0h10v18H10z" />
+                  <path fill="#ce2b37" d="M20 0h10v18H20z" />
+                </svg>
+                Italiano
+              </a>
+              <a class="flex min-h-10 items-center gap-2 px-3 text-sm hover:bg-surface" href="/admin/quotes/{{ id }}/pdf?lang=en" lang="en" download>
+                <svg class="h-3 w-5 shrink-0 overflow-hidden" viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true">
+                  <path fill="#012169" d="M0 0h60v30H0z" />
+                  <path stroke="#fff" stroke-width="6" d="m0 0 60 30M60 0 0 30" />
+                  <path fill="#c8102e" d="M0 0v2.25L25.5 15H30zM60 0h-4.5L30 12.75V15zM60 30v-2.25L34.5 15H30zM0 30h4.5L30 17.25V15z" />
+                  <path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60" />
+                  <path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60" />
+                </svg>
+                English
+              </a>
+            </div>
           </div>
         {% endif %}
       </div>

@@ -8,6 +8,8 @@ use genpdfi::{
     style::{Color, LineStyle, Style},
 };
 
+use serde::Deserialize;
+
 use super::QuoteDocument;
 
 const INK: Color = Color::Rgb(23, 23, 22);
@@ -16,7 +18,64 @@ const LINE: Color = Color::Rgb(217, 216, 212);
 const ACCENT: Color = Color::Rgb(89, 107, 255);
 const PAGE_MARGIN: i32 = 16;
 
-pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PdfLanguage {
+    #[default]
+    En,
+    It,
+}
+
+impl PdfLanguage {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::It => "it",
+        }
+    }
+
+    fn labels(self) -> PdfLabels {
+        match self {
+            Self::En => PdfLabels {
+                quote: "QUOTE",
+                recipient: "Recipient",
+                created: "Created",
+                updated: "Updated",
+                scope: "Scope of work",
+                estimate_amount: "Estimate · Amount",
+                amount: "Amount",
+                total: "Quote total",
+                from: "from",
+            },
+            Self::It => PdfLabels {
+                quote: "PREVENTIVO",
+                recipient: "Destinatario",
+                created: "Creato il",
+                updated: "Aggiornato il",
+                scope: "Attività previste",
+                estimate_amount: "Stima · Importo",
+                amount: "Importo",
+                total: "Totale preventivo",
+                from: "da",
+            },
+        }
+    }
+}
+
+struct PdfLabels {
+    quote: &'static str,
+    recipient: &'static str,
+    created: &'static str,
+    updated: &'static str,
+    scope: &'static str,
+    estimate_amount: &'static str,
+    amount: &'static str,
+    total: &'static str,
+    from: &'static str,
+}
+
+pub(crate) fn render_pdf(quote: QuoteDocument, language: PdfLanguage) -> Result<Vec<u8>, Error> {
+    let labels = language.labels();
     let mut document = Document::new(font_family(
         include_bytes!("fonts/Geist-Regular.ttf"),
         include_bytes!("fonts/Geist-Medium.ttf"),
@@ -41,7 +100,7 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
     logo.push_styled("Frig", logo_style);
     logo.push_styled(".", logo_style.with_color(ACCENT));
     let mut reference = LinearLayout::vertical();
-    reference.push(right_aligned("QUOTE", label));
+    reference.push(right_aligned(labels.quote, label));
     reference.push(right_aligned(&quote.reference, label.with_color(INK)));
     let mut masthead = TableLayout::new(vec![2, 1]);
     masthead.row().element(logo).element(reference).push()?;
@@ -56,9 +115,9 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
     let mut metadata = TableLayout::new(vec![2, 1, 1]);
     let mut row = metadata.row();
     for (name, value) in [
-        ("Recipient", quote.recipient_name.as_str()),
-        ("Created", quote.created_at.as_str()),
-        ("Updated", quote.updated_at.as_str()),
+        (labels.recipient, quote.recipient_name.as_str()),
+        (labels.created, quote.created_at.as_str()),
+        (labels.updated, quote.updated_at.as_str()),
     ] {
         let mut cell = LinearLayout::vertical();
         cell.push(paragraph(name, label));
@@ -72,12 +131,12 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
     let mut scope = TableLayout::new(vec![3, 1]);
     scope
         .row()
-        .element(paragraph("Scope of work", heading))
+        .element(paragraph(labels.scope, heading))
         .element(right_aligned(
             if quote.has_estimates() {
-                "Estimate · Amount"
+                labels.estimate_amount
             } else {
-                "Amount"
+                labels.amount
             },
             label,
         ))
@@ -93,7 +152,7 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
 
             let mut amount = LinearLayout::vertical();
             if let Some(estimate) = &section.estimate {
-                amount.push(right_aligned(estimate, label));
+                amount.push(right_aligned(&estimate.format(labels.from), label));
             }
             amount.push(right_aligned(&section.price, body.bold()));
 
@@ -114,7 +173,7 @@ pub(crate) fn render_pdf(quote: QuoteDocument) -> Result<Vec<u8>, Error> {
     let mut total = TableLayout::new(vec![1, 1]);
     total
         .row()
-        .element(paragraph("Quote total", label))
+        .element(paragraph(labels.total, label))
         .element(right_aligned(&quote.total, heading.with_font_size(22)))
         .push()?;
     document.push(total);

@@ -60,7 +60,7 @@
                   {% if let Some(estimate) = section.estimate %}
                     <div>
                       <dt class="font-mono text-xs text-muted md:hidden">Estimate</dt>
-                      <dd class="mt-1 whitespace-nowrap font-mono text-xs text-muted md:mt-0">{{ estimate }}</dd>
+                      <dd class="mt-1 whitespace-nowrap font-mono text-xs text-muted md:mt-0">{{ estimate.format("from") }}</dd>
                     </div>
                   {% endif %}
                   <div{% if section.estimate.is_some() %} class="md:mt-4"{% endif %}>

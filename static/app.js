@@ -198,11 +198,18 @@ document.querySelectorAll("[data-mobile-menu] a").forEach((link) =>
   link.addEventListener("click", () => link.closest("details").removeAttribute("open")),
 );
 
-document.querySelectorAll("[popovertarget]").forEach((button) =>
-  button.addEventListener("click", () => {
-    const popover = document.getElementById(button.getAttribute("popovertarget"));
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[popovertarget]");
+  const popover = button?.popoverTargetElement;
+  if (popover) {
     const rect = button.getBoundingClientRect();
     popover.style.top = `${rect.bottom + 4}px`;
-    popover.style.left = `${Math.max(16, Math.min(rect.left, innerWidth - 192))}px`;
-  }),
-);
+    if (popover.dataset.popoverAlign === "end") {
+      popover.style.right = `${Math.max(16, innerWidth - rect.right)}px`;
+    } else {
+      popover.style.left = `${Math.max(16, Math.min(rect.left, innerWidth - 192))}px`;
+    }
+  }
+
+  event.target.closest("a[download]")?.closest("[popover]")?.hidePopover();
+});
