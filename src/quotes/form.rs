@@ -77,10 +77,7 @@ impl QuoteForm {
             .collect();
 
         let (discord_id, recipient_name) = match fields.get("recipient") {
-            Some(recipient) if is_discord_id(recipient.trim()) => {
-                (recipient.trim().to_owned(), None)
-            }
-            Some(recipient) => (String::new(), Some(recipient.clone())),
+            Some(recipient) => split_recipient(recipient.clone()),
             None => (
                 field(fields, "discord_id"),
                 fields.get("recipient_name").cloned(),
@@ -185,6 +182,14 @@ impl QuoteFormSection {
             max_hours: String::new(),
             price_euros: String::new(),
         }
+    }
+}
+
+pub(crate) fn split_recipient(recipient: String) -> (String, Option<String>) {
+    if is_discord_id(recipient.trim()) {
+        (recipient.trim().to_owned(), None)
+    } else {
+        (String::new(), Some(recipient))
     }
 }
 

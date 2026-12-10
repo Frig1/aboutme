@@ -22,8 +22,8 @@ pub use admin::{
     AdminQuoteListItem, RecipientView, delete, edit_form, list as admin_list, recipient, save,
     toggle_visibility,
 };
-pub(crate) use form::is_discord_id;
 pub use form::{QuoteForm, QuoteFormSection};
+pub(crate) use form::{is_discord_id, split_recipient};
 
 type QuoteResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 type SectionRow = (String, String, i32, Option<i32>, i64);

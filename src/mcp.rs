@@ -38,9 +38,13 @@ struct QuoteId {
 
 #[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 struct QuoteWrite {
-    /// Discord user ID of the recipient, or an empty string for a name-only recipient.
+    /// Discord user ID or exact name. A name-only quote can be shared as a PDF.
+    /// Takes precedence over the legacy discord_id and recipient_name fields.
+    recipient: Option<String>,
+    /// Legacy Discord user ID. Use recipient for new calls.
+    #[serde(default)]
     discord_id: String,
-    /// Required for name-only recipients. For a linked account, omit to keep its current quote name or pass an empty string to clear it.
+    /// Legacy display name. Use recipient for new calls.
     recipient_name: Option<String>,
     /// Short quote title.
     title: String,
@@ -178,10 +182,14 @@ impl ServerHandler for QuoteMcp {
 
 impl QuoteWrite {
     fn into_form(self, id: Option<String>) -> quotes::QuoteForm {
+        let (discord_id, recipient_name) = match self.recipient {
+            Some(recipient) => quotes::split_recipient(recipient),
+            None => (self.discord_id, self.recipient_name),
+        };
         quotes::QuoteForm {
             id,
-            discord_id: self.discord_id,
-            recipient_name: self.recipient_name,
+            discord_id,
+            recipient_name,
             title: self.title,
             description: self.description,
             is_visible: self.is_visible,
@@ -208,6 +216,7 @@ impl TryFrom<quotes::QuoteForm> for QuoteRead {
     type Error = McpError;
 
     fn try_from(form: quotes::QuoteForm) -> Result<Self, Self::Error> {
+        let recipient = form.recipient_input().to_owned();
         let id = form
             .id
             .ok_or_else(|| McpError::internal_error("Quote ID is missing.", None))?;
@@ -232,6 +241,7 @@ impl TryFrom<quotes::QuoteForm> for QuoteRead {
         Ok(Self {
             id,
             quote: QuoteWrite {
+                recipient: Some(recipient),
                 discord_id: form.discord_id,
                 recipient_name: form.recipient_name,
                 title: form.title,
