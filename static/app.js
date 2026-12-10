@@ -98,6 +98,13 @@ function money(value) {
   return `€ ${value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function billingSuffix(months) {
+  if (months === 1) return "/m";
+  if (months === 12) return "/y";
+  if (months % 12 === 0) return `/${months / 12}y`;
+  return `/${months}m`;
+}
+
 function hourly(price, minimum, maximum) {
   if (!Number.isFinite(price) || !Number.isFinite(minimum) || minimum <= 0) return "—";
   const upper = price / minimum;
@@ -157,6 +164,7 @@ function initQuoteForm() {
   function update() {
     const rows = [...sections.querySelectorAll("[data-quote-section]")];
     let totalPrice = 0;
+    const recurringTotals = new Map();
     let hourlyPrice = 0;
     let totalMinimum = 0;
     let totalMaximum = 0;
@@ -176,6 +184,12 @@ function initQuoteForm() {
       const minimum = Number(minimumInput);
       const maximumInput = row.querySelector("[data-max-hours]").value;
       const maximum = maximumInput === "" ? NaN : Number(maximumInput);
+      const months = Number(row.querySelector("[data-billing-months]")?.value);
+      if (Number.isInteger(months) && months > 0) {
+        row.querySelector("[data-section-rate]").textContent = "";
+        if (Number.isFinite(price)) recurringTotals.set(months, (recurringTotals.get(months) ?? 0) + price);
+        return;
+      }
       const fixedPrice = minimumInput !== "" && minimum === 0 && (maximumInput === "" || maximum === 0);
       row.querySelector("[data-section-rate]").textContent = fixedPrice ? "" : hourly(price, minimum, maximum);
       if (Number.isFinite(price)) totalPrice += price;
@@ -186,6 +200,13 @@ function initQuoteForm() {
       else hasEveryMaximum = false;
     });
 
+    const recurringOutput = form.querySelector("[data-recurring-totals]");
+    if (recurringOutput) {
+      recurringOutput.textContent = Array.from(recurringTotals)
+        .sort(([a], [b]) => a - b)
+        .map(([months, price]) => `${money(price)}${billingSuffix(months)}`)
+        .join("\n");
+    }
     form.querySelector("[data-total-price]").textContent = money(totalPrice);
     form.querySelector("[data-total-rate]").textContent = totalMinimum || totalMaximum
       ? hourly(hourlyPrice, totalMinimum, hasEveryMaximum ? totalMaximum : NaN)

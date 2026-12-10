@@ -17,6 +17,7 @@ pub struct QuoteFormSection {
     pub min_hours: String,
     pub max_hours: String,
     pub price_euros: String,
+    pub billing_months: String,
 }
 
 pub(super) struct QuoteInput {
@@ -34,6 +35,7 @@ pub(super) struct SectionInput {
     pub min_minutes: i32,
     pub max_minutes: Option<i32>,
     pub price_cents: i64,
+    pub billing_months: Option<i32>,
 }
 
 impl QuoteForm {
@@ -73,6 +75,7 @@ impl QuoteForm {
                 min_hours: field(fields, &format!("sections.{index}.min_hours")),
                 max_hours: field(fields, &format!("sections.{index}.max_hours")),
                 price_euros: field(fields, &format!("sections.{index}.price_euros")),
+                billing_months: field(fields, &format!("sections.{index}.billing_months")),
             })
             .collect();
 
@@ -148,12 +151,18 @@ impl QuoteForm {
             let Some(price_cents) = price.and_then(|value| value.checked_mul(100)) else {
                 return self.invalid("The price is too large.");
             };
+            let Some(billing_months) =
+                optional_i32(&section.billing_months).filter(|value| *value != Some(0))
+            else {
+                return self.invalid("Enter a positive number of months for recurring prices.");
+            };
             sections.push(SectionInput {
                 title: section.title.trim().into(),
                 description: section.description.trim().into(),
                 min_minutes,
                 max_minutes,
                 price_cents,
+                billing_months,
             });
         }
 
@@ -181,6 +190,7 @@ impl QuoteFormSection {
             min_hours: String::new(),
             max_hours: String::new(),
             price_euros: String::new(),
+            billing_months: String::new(),
         }
     }
 }

@@ -10,9 +10,9 @@ use crate::{
 };
 
 use super::{
-    QuoteResult, date,
+    QuoteResult, RecurringTotal, date,
     form::{QuoteForm, QuoteFormSection, QuoteInput, SectionInput},
-    has_estimate, reference, section_rows,
+    has_estimate, quote_totals, reference, section_rows,
 };
 
 #[derive(Serialize)]
@@ -26,6 +26,8 @@ pub struct AdminQuoteListItem {
     pub recipient_initial: String,
     pub is_visible: bool,
     pub total_euros: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recurring_totals: Vec<RecurringTotal>,
     #[serde(skip)]
     pub hourly_euros: Option<i64>,
     pub min_hours: i32,
@@ -88,7 +90,10 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                 let sections = section_rows(connection, &id)?;
                 let discord_id = discord_id.unwrap_or_default();
                 let name = recipient_name.clone().or(display_name).unwrap_or_default();
-                let timed_sections = sections.iter().filter(|row| has_estimate(row.2, row.3));
+                let (one_time, recurring_totals) = quote_totals(&sections)?;
+                let timed_sections = sections
+                    .iter()
+                    .filter(|row| row.5.is_none() && has_estimate(row.2, row.3));
                 let hourly_euros = timed_sections
                     .clone()
                     .map(|row| row.4 / 100)
@@ -109,7 +114,8 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     id,
                     title,
                     is_visible,
-                    total_euros: sections.iter().map(|row| row.4 / 100).sum(),
+                    total_euros: one_time / 100,
+                    recurring_totals,
                     hourly_euros,
                     min_hours: timed_sections.clone().map(|row| row.2 / 60).sum(),
                     max_hours: timed_sections
@@ -145,12 +151,17 @@ pub async fn edit_form(auth: &Auth, quote_id: String) -> QuoteResult<Option<Quot
         let sections = section_rows(&mut connection, &quote_id)?
             .into_iter()
             .map(
-                |(title, description, minimum, maximum, price_cents)| QuoteFormSection {
-                    title,
-                    description,
-                    min_hours: hours(minimum),
-                    max_hours: maximum.map(hours).unwrap_or_default(),
-                    price_euros: (price_cents / 100).to_string(),
+                |(title, description, minimum, maximum, price_cents, billing_months)| {
+                    QuoteFormSection {
+                        title,
+                        description,
+                        min_hours: hours(minimum),
+                        max_hours: maximum.map(hours).unwrap_or_default(),
+                        price_euros: (price_cents / 100).to_string(),
+                        billing_months: billing_months
+                            .map(|value| value.to_string())
+                            .unwrap_or_default(),
+                    }
                 },
             )
             .collect();
@@ -337,6 +348,7 @@ fn insert_sections(
                 quote_sections::estimate_min_minutes.eq(section.min_minutes),
                 quote_sections::estimate_max_minutes.eq(section.max_minutes),
                 quote_sections::price_cents.eq(section.price_cents),
+                quote_sections::billing_months.eq(section.billing_months),
             ))
             .execute(connection)?;
     }

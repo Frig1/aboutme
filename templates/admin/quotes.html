@@ -50,7 +50,12 @@
                     </div>
                   </td>
                   <td class="px-3 py-5"><span class="font-mono text-xs {% if quote.discord_id.is_empty() %}text-muted{% else if quote.is_visible %}text-accent{% else %}text-red-500{% endif %}">{% if quote.discord_id.is_empty() %}PDF only{% else if quote.is_visible %}Visible{% else %}Hidden{% endif %}</span></td>
-                  <td class="px-3 py-5 text-right font-medium tabular-nums">€ {{ quote.total_euros }},00</td>
+                  <td class="whitespace-nowrap px-3 py-5 text-right tabular-nums">
+                    <p class="font-medium">€ {{ quote.total_euros }},00</p>
+                    {% for total in quote.recurring_totals %}
+                      <p class="mt-1 text-xs text-muted">{{ total.price }}{{ total.billing.suffix() }}</p>
+                    {% endfor %}
+                  </td>
                   <td class="whitespace-nowrap px-3 py-5 text-right font-mono text-xs text-muted" data-rate-output></td>
                   <td class="whitespace-nowrap px-3 py-5 font-mono text-xs text-muted">{{ quote.updated_at }}</td>
                   <td class="px-3 py-5">

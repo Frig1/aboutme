@@ -1,4 +1,4 @@
-{% macro render(index, number, title, description, min_hours, max_hours, price_euros) %}
+{% macro render(index, number, title, description, min_hours, max_hours, price_euros, billing_months) %}
   <fieldset class="relative grid min-w-0 gap-2 border-t border-line py-10" data-quote-section>
     <legend class="mx-auto px-3 text-center font-mono text-xs text-muted">Section <span data-section-number>{{ number }}</span></legend>
     <div class="absolute -top-2 right-0 flex -translate-y-1/2 bg-canvas pl-2 sm:gap-1">
@@ -17,11 +17,12 @@
       </div>
       <div class="grid w-32 gap-2 [&_input]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none [&_input::-webkit-outer-spin-button]:appearance-none">
         <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
-          {% call number_field(index, "min_hours", min_hours, "Min hours", "Min", "h", "min-hours", true) %}
+          {% call number_field(index, "min_hours", min_hours, "Min hours", "Min", "h", "min-hours", 0, true) %}
           <span class="text-sm text-muted" aria-hidden="true">–</span>
-          {% call number_field(index, "max_hours", max_hours, "Max hours", "Max", "h", "max-hours", false) %}
+          {% call number_field(index, "max_hours", max_hours, "Max hours", "Max", "h", "max-hours", 0, false) %}
         </div>
-        {% call number_field(index, "price_euros", price_euros, "Price (€)", "Price", "€", "price-euros", true) %}
+        {% call number_field(index, "price_euros", price_euros, "Price (€)", "Price", "€", "price-euros", 0, true) %}
+        {% call number_field(index, "billing_months", billing_months, "Billing interval in months (optional)", "One-time", "m", "billing-months", 1, false) %}
         <p class="min-h-4 font-mono text-xs text-muted"><output data-section-rate></output></p>
       </div>
     </div>
@@ -29,9 +30,9 @@
 {% endmacro %}
 
 
-{% macro number_field(index, field, value, label, placeholder, unit, hook, required) %}
+{% macro number_field(index, field, value, label, placeholder, unit, hook, minimum, required) %}
   <div class="relative min-w-0">
-    <input aria-label="{{ label }}" placeholder="{{ placeholder }}" class="h-9 w-full min-w-0 border border-line bg-transparent pr-5 pl-2 text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.{{ field }}" value="{{ value }}" min="0" step="1"{% if required %} required{% endif %} data-{{ hook }} />
+    <input aria-label="{{ label }}" placeholder="{{ placeholder }}" class="h-9 w-full min-w-0 border border-line bg-transparent pr-5 pl-2 text-sm placeholder:text-muted outline-none focus:border-accent" type="number" inputmode="numeric" name="sections.{{ index }}.{{ field }}" value="{{ value }}" min="{{ minimum }}" step="1"{% if minimum == 1 %} max="2147483647"{% endif %}{% if required %} required{% endif %} data-{{ hook }} />
     <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-sm text-muted" aria-hidden="true">{{ unit }}</span>
   </div>
 {% endmacro %}

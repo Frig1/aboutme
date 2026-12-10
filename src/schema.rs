@@ -39,6 +39,7 @@ diesel::table! {
         estimate_min_minutes -> Integer,
         estimate_max_minutes -> Nullable<Integer>,
         price_cents -> BigInt,
+        billing_months -> Nullable<Integer>,
     }
 }
 

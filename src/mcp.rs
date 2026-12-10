@@ -66,6 +66,8 @@ struct QuoteSectionWrite {
     max_hours: Option<i32>,
     /// Non-negative whole euro amount.
     price_euros: i64,
+    /// Recurrence in months. Omit for a one-time price. Use 12 for yearly billing.
+    billing_months: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -205,6 +207,10 @@ impl QuoteWrite {
                         .map(|value| value.to_string())
                         .unwrap_or_default(),
                     price_euros: section.price_euros.to_string(),
+                    billing_months: section
+                        .billing_months
+                        .map(|value| value.to_string())
+                        .unwrap_or_default(),
                 })
                 .collect(),
             error: None,
@@ -234,6 +240,11 @@ impl TryFrom<quotes::QuoteForm> for QuoteRead {
                         Some(section.max_hours.parse().map_err(mcp_error)?)
                     },
                     price_euros: section.price_euros.parse().map_err(mcp_error)?,
+                    billing_months: if section.billing_months.is_empty() {
+                        None
+                    } else {
+                        Some(section.billing_months.parse().map_err(mcp_error)?)
+                    },
                 })
             })
             .collect::<Result<_, McpError>>()?;

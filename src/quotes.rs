@@ -1,4 +1,8 @@
-use std::{collections::HashMap, error::Error, io::Error as IoError};
+use std::{
+    collections::{BTreeMap, HashMap},
+    error::Error,
+    io::Error as IoError,
+};
 
 use diesel::{
     Connection, ExpressionMethods, NullableExpressionMethods, OptionalExtension, QueryDsl,
@@ -14,9 +18,11 @@ use crate::{
 
 mod admin;
 mod form;
+mod language;
 mod pdf;
 
-pub(crate) use pdf::{PdfLanguage, render_pdf};
+pub(crate) use language::PdfLanguage;
+pub(crate) use pdf::render_pdf;
 
 pub use admin::{
     AdminQuoteListItem, RecipientView, delete, edit_form, list as admin_list, recipient, save,
@@ -26,7 +32,7 @@ pub use form::{QuoteForm, QuoteFormSection};
 pub(crate) use form::{is_discord_id, split_recipient};
 
 type QuoteResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
-type SectionRow = (String, String, i32, Option<i32>, i64);
+type SectionRow = (String, String, i32, Option<i32>, i64, Option<i32>);
 
 pub struct QuoteListItem {
     pub id: String,
@@ -45,6 +51,7 @@ pub struct QuoteDocument {
     pub updated_at: String,
     pub sections: Vec<QuoteSection>,
     pub total: String,
+    pub recurring_totals: Vec<RecurringTotal>,
 }
 
 pub struct QuoteSection {
@@ -53,6 +60,32 @@ pub struct QuoteSection {
     pub description: String,
     pub estimate: Option<QuoteEstimate>,
     pub price: String,
+    pub billing: Option<BillingCycle>,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct BillingCycle(i32);
+
+impl BillingCycle {
+    pub(crate) fn suffix(self) -> String {
+        match self.0 {
+            1 => "/m".into(),
+            12 => "/y".into(),
+            months if months % 12 == 0 => format!("/{}y", months / 12),
+            months => format!("/{months}m"),
+        }
+    }
+
+    pub(crate) fn label(self) -> String {
+        language::ENGLISH.billing.label(self)
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct RecurringTotal {
+    pub price: String,
+    #[serde(rename = "billing_months")]
+    pub billing: BillingCycle,
 }
 
 pub struct QuoteEstimate {
@@ -61,7 +94,11 @@ pub struct QuoteEstimate {
 }
 
 impl QuoteEstimate {
-    pub(crate) fn format(&self, from: &str) -> String {
+    pub(crate) fn label(&self) -> String {
+        self.format(language::ENGLISH.from)
+    }
+
+    fn format(&self, from: &str) -> String {
         match self.maximum {
             Some(maximum) if maximum > self.minimum => {
                 format!("{}–{}", duration(self.minimum), duration(maximum))
@@ -112,6 +149,7 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
                         quote_sections::estimate_min_minutes,
                         quote_sections::estimate_max_minutes,
                         quote_sections::price_cents,
+                        quote_sections::billing_months,
                     ),
                 ))
                 .load::<(String, SectionRow)>(connection)?
@@ -217,21 +255,21 @@ async fn load_document(
                 &description,
                 &rows,
             )?;
-            let total_cents = rows.iter().try_fold(0_i64, |total, row| {
-                total
-                    .checked_add(row.4)
-                    .ok_or_else(|| IoError::other("quote total overflow"))
-            })?;
+            let (total_cents, recurring_totals) = quote_totals(&rows)?;
             let sections = rows
                 .into_iter()
                 .enumerate()
                 .map(
-                    |(index, (title, description, minimum, maximum, price_cents))| QuoteSection {
+                    |(
+                        index,
+                        (title, description, minimum, maximum, price_cents, billing_months),
+                    )| QuoteSection {
                         number: index + 1,
                         title,
                         description,
                         estimate: estimate(minimum, maximum),
                         price: price(price_cents),
+                        billing: billing_months.map(BillingCycle),
                     },
                 )
                 .collect();
@@ -245,6 +283,7 @@ async fn load_document(
                 updated_at: date(updated_at),
                 sections,
                 total: price(total_cents),
+                recurring_totals,
             }))
         })
     })
@@ -264,8 +303,30 @@ fn section_rows(
             quote_sections::estimate_min_minutes,
             quote_sections::estimate_max_minutes,
             quote_sections::price_cents,
+            quote_sections::billing_months,
         ))
         .load(connection)
+}
+
+fn quote_totals(sections: &[SectionRow]) -> Result<(i64, Vec<RecurringTotal>), IoError> {
+    let mut totals = BTreeMap::<Option<i32>, i64>::new();
+    for row in sections {
+        let total = totals.entry(row.5).or_default();
+        *total = total
+            .checked_add(row.4)
+            .ok_or_else(|| IoError::other("quote total overflow"))?;
+    }
+    let one_time = totals.remove(&None).unwrap_or_default();
+    let recurring = totals
+        .into_iter()
+        .filter_map(|(months, cents)| {
+            months.map(|months| RecurringTotal {
+                price: price(cents),
+                billing: BillingCycle(months),
+            })
+        })
+        .collect();
+    Ok((one_time, recurring))
 }
 
 fn reference(
@@ -277,11 +338,26 @@ fn reference(
     sections: &[SectionRow],
 ) -> Result<String, serde_json::Error> {
     // Keep this tuple stable so an unchanged document retains its reference across deployments.
-    let content = match recipient_name {
-        Some(name) => {
-            serde_json::to_vec(&("quote-v2", recipient_id, name, title, description, sections))?
+    let content = if sections.iter().any(|row| row.5.is_some()) {
+        serde_json::to_vec(&(
+            "quote-v3",
+            recipient_id,
+            recipient_name,
+            title,
+            description,
+            sections,
+        ))?
+    } else {
+        let sections: Vec<_> = sections
+            .iter()
+            .map(|row| (&row.0, &row.1, row.2, row.3, row.4))
+            .collect();
+        match recipient_name {
+            Some(name) => {
+                serde_json::to_vec(&("quote-v2", recipient_id, name, title, description, sections))?
+            }
+            None => serde_json::to_vec(&("quote-v1", recipient_id, title, description, sections))?,
         }
-        None => serde_json::to_vec(&("quote-v1", recipient_id, title, description, sections))?,
     };
     let identity = base32_prefix(Sha256::digest(id.as_bytes()).into());
     let version = base32_prefix(Sha256::digest(content).into());

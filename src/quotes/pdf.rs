@@ -8,71 +8,13 @@ use genpdfi::{
     style::{Color, LineStyle, Style},
 };
 
-use serde::Deserialize;
-
-use super::QuoteDocument;
+use super::{QuoteDocument, language::PdfLanguage};
 
 const INK: Color = Color::Rgb(23, 23, 22);
 const MUTED: Color = Color::Rgb(107, 106, 101);
 const LINE: Color = Color::Rgb(217, 216, 212);
 const ACCENT: Color = Color::Rgb(89, 107, 255);
 const PAGE_MARGIN: i32 = 16;
-
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum PdfLanguage {
-    #[default]
-    En,
-    It,
-}
-
-impl PdfLanguage {
-    pub(crate) fn code(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::It => "it",
-        }
-    }
-
-    fn labels(self) -> PdfLabels {
-        match self {
-            Self::En => PdfLabels {
-                quote: "QUOTE",
-                recipient: "Recipient",
-                created: "Created",
-                updated: "Updated",
-                scope: "Scope of work",
-                estimate_amount: "Estimate · Amount",
-                amount: "Amount",
-                total: "Quote total",
-                from: "from",
-            },
-            Self::It => PdfLabels {
-                quote: "PREVENTIVO",
-                recipient: "Destinatario",
-                created: "Creato il",
-                updated: "Aggiornato il",
-                scope: "Attività previste",
-                estimate_amount: "Stima · Importo",
-                amount: "Importo",
-                total: "Totale preventivo",
-                from: "da",
-            },
-        }
-    }
-}
-
-struct PdfLabels {
-    quote: &'static str,
-    recipient: &'static str,
-    created: &'static str,
-    updated: &'static str,
-    scope: &'static str,
-    estimate_amount: &'static str,
-    amount: &'static str,
-    total: &'static str,
-    from: &'static str,
-}
 
 pub(crate) fn render_pdf(quote: QuoteDocument, language: PdfLanguage) -> Result<Vec<u8>, Error> {
     let labels = language.labels();
@@ -155,6 +97,9 @@ pub(crate) fn render_pdf(quote: QuoteDocument, language: PdfLanguage) -> Result<
                 amount.push(right_aligned(&estimate.format(labels.from), label));
             }
             amount.push(right_aligned(&section.price, body.bold()));
+            if let Some(billing) = section.billing {
+                amount.push(right_aligned(&labels.billing.label(billing), label));
+            }
 
             let mut item = TableLayout::new(vec![1, 15, 5]);
             item.row()
@@ -176,6 +121,16 @@ pub(crate) fn render_pdf(quote: QuoteDocument, language: PdfLanguage) -> Result<
         .element(paragraph(labels.total, label))
         .element(right_aligned(&quote.total, heading.with_font_size(22)))
         .push()?;
+    for recurring in quote.recurring_totals {
+        total
+            .row()
+            .element(paragraph(
+                &labels.billing.total_label(recurring.billing),
+                label,
+            ))
+            .element(right_aligned(&recurring.price, body.bold()))
+            .push()?;
+    }
     document.push(total);
 
     let mut pdf = Vec::new();
