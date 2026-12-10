@@ -1,3 +1,5 @@
+use super::deposit_amount;
+
 use std::collections::{BTreeSet, HashMap};
 
 pub struct QuoteForm {
@@ -7,6 +9,9 @@ pub struct QuoteForm {
     pub title: String,
     pub description: String,
     pub is_visible: bool,
+    pub deposit_kind: String,
+    pub deposit_value: String,
+    pub deposit_rounding: String,
     pub sections: Vec<QuoteFormSection>,
     pub error: Option<String>,
 }
@@ -26,6 +31,9 @@ pub(super) struct QuoteInput {
     pub title: String,
     pub description: String,
     pub is_visible: bool,
+    pub deposit_percent: Option<i32>,
+    pub deposit_cents: Option<i64>,
+    pub deposit_rounding: Option<i32>,
     pub sections: Vec<SectionInput>,
 }
 
@@ -47,6 +55,9 @@ impl QuoteForm {
             title: String::new(),
             description: String::new(),
             is_visible: false,
+            deposit_kind: String::new(),
+            deposit_value: String::new(),
+            deposit_rounding: String::new(),
             sections: vec![QuoteFormSection::empty()],
             error: None,
         }
@@ -94,6 +105,9 @@ impl QuoteForm {
             title: field(fields, "title"),
             description: field(fields, "description"),
             is_visible: fields.contains_key("is_visible"),
+            deposit_kind: field(fields, "deposit_kind"),
+            deposit_value: field(fields, "deposit_value"),
+            deposit_rounding: field(fields, "deposit_rounding"),
             sections,
             error: None,
         }
@@ -166,7 +180,57 @@ impl QuoteForm {
             });
         }
 
+        let value = self.deposit_value.trim();
+        let (deposit_percent, deposit_cents) = match self.deposit_kind.as_str() {
+            "" => (None, None),
+            "percent" => match value.parse().ok().filter(|value| (1..=100).contains(value)) {
+                Some(percent) => (Some(percent), None),
+                None => return self.invalid("Enter a deposit percentage from 1 to 100."),
+            },
+            "fixed" => match non_negative_i64(value)
+                .filter(|value| *value > 0)
+                .and_then(|value| value.checked_mul(100))
+            {
+                Some(cents) => (None, Some(cents)),
+                None => return self.invalid("Enter a positive deposit in whole euros."),
+            },
+            _ => return self.invalid("Choose one deposit type."),
+        };
+        let deposit_rounding = if self.deposit_kind.is_empty() || self.deposit_rounding.is_empty() {
+            None
+        } else {
+            match self
+                .deposit_rounding
+                .parse()
+                .ok()
+                .filter(|value| [1, 5, 10, 50, 100, 1000].contains(value))
+            {
+                Some(value) => Some(value),
+                None => return self.invalid("Choose a valid deposit rounding increment."),
+            }
+        };
+        if !self.deposit_kind.is_empty() {
+            let one_time_total = sections
+                .iter()
+                .filter(|section| section.billing_months.is_none())
+                .try_fold(0i64, |total, section| {
+                    total.checked_add(section.price_cents)
+                });
+            let Some(total) = one_time_total else {
+                return self.invalid("The one-time total is too large.");
+            };
+            let amount = deposit_amount(total, deposit_percent, deposit_cents, deposit_rounding);
+            if amount.is_none_or(|amount| amount <= 0 || amount > i128::from(total)) {
+                return self.invalid(
+                    "The deposit after rounding must be positive and within the one-time total.",
+                );
+            }
+        }
+
         Ok(QuoteInput {
+            deposit_percent,
+            deposit_cents,
+            deposit_rounding,
             discord_id: (!discord_id.is_empty()).then(|| discord_id.to_owned()),
             recipient_name: recipient_name.map(str::to_owned),
             title: self.title.trim().into(),

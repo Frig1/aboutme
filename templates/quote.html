@@ -76,15 +76,31 @@
           </div>
         </section>
 
-        <footer class="grid gap-10 border-t-2 border-ink pt-8 sm:grid-cols-[1fr_auto] sm:items-start">
-          <div>
-            <p class="font-mono text-xs text-muted">Quote total</p>
-          </div>
-          <p class="text-4xl font-medium tracking-tight tabular-nums sm:text-right">{{ quote.total }}</p>
-          {% for total in quote.recurring_totals %}
-            <p class="font-mono text-xs text-muted">{{ total.billing.label() }}</p>
-            <p class="text-xl font-medium tracking-tight tabular-nums sm:text-right">{{ total.price }}</p>
-          {% endfor %}
+        <footer class="border-t-2 border-ink pt-8">
+          <dl class="grid gap-2">
+            <div class="flex items-center justify-between gap-6 pb-2">
+              <dt class="font-mono text-xs text-muted">Quote total</dt>
+              <dd class="text-right text-4xl font-medium tracking-tight tabular-nums">{{ quote.total }}</dd>
+            </div>
+            {% if let Some(deposit) = quote.deposit %}
+              <div class="flex items-center justify-between gap-6">
+                <dt class="font-mono text-xs text-muted">Deposit</dt>
+                <dd class="text-right text-xl font-medium tracking-tight tabular-nums">{{ deposit }}</dd>
+              </div>
+            {% endif %}
+            {% if let Some(balance) = quote.balance %}
+              <div class="flex items-center justify-between gap-6">
+                <dt class="font-mono text-xs text-muted">Remaining balance</dt>
+                <dd class="text-right text-xl font-medium tracking-tight tabular-nums">{{ balance }}</dd>
+              </div>
+            {% endif %}
+            {% for total in quote.recurring_totals %}
+              <div class="flex items-center justify-between gap-6">
+                <dt class="font-mono text-xs text-muted">{{ total.billing.label() }}</dt>
+                <dd class="text-right text-xl font-medium tracking-tight tabular-nums">{{ total.price }}</dd>
+              </div>
+            {% endfor %}
+          </dl>
         </footer>
         </article>
       </div>

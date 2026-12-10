@@ -51,6 +51,8 @@ pub struct QuoteDocument {
     pub updated_at: String,
     pub sections: Vec<QuoteSection>,
     pub total: String,
+    pub deposit: Option<String>,
+    pub balance: Option<String>,
     pub recurring_totals: Vec<RecurringTotal>,
 }
 
@@ -132,8 +134,20 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
                     quotes::description,
                     quotes::recipient_name,
                     quotes::updated_at,
+                    (
+                        quotes::deposit_percent,
+                        quotes::deposit_cents,
+                        quotes::deposit_rounding,
+                    ),
                 ))
-                .load::<(String, String, String, Option<String>, i64)>(connection)?;
+                .load::<(
+                    String,
+                    String,
+                    String,
+                    Option<String>,
+                    i64,
+                    (Option<i32>, Option<i64>, Option<i32>),
+                )>(connection)?;
 
             let mut sections = HashMap::<String, Vec<SectionRow>>::new();
             for (id, section) in quote_sections::table
@@ -158,23 +172,26 @@ pub async fn list(auth: &Auth, user_id: String) -> QuoteResult<Vec<QuoteListItem
             }
 
             rows.into_iter()
-                .map(|(id, title, description, recipient_name, updated_at)| {
-                    let rows = sections.get(&id).map_or(&[][..], Vec::as_slice);
-                    Ok(QuoteListItem {
-                        reference: reference(
-                            &id,
-                            &user_id,
-                            recipient_name.as_deref(),
-                            &title,
-                            &description,
-                            rows,
-                        )?,
-                        id,
-                        title,
-                        description,
-                        updated_at: date(updated_at),
-                    })
-                })
+                .map(
+                    |(id, title, description, recipient_name, updated_at, deposit)| {
+                        let rows = sections.get(&id).map_or(&[][..], Vec::as_slice);
+                        Ok(QuoteListItem {
+                            reference: reference(
+                                &id,
+                                &user_id,
+                                recipient_name.as_deref(),
+                                &title,
+                                &description,
+                                rows,
+                                deposit,
+                            )?,
+                            id,
+                            title,
+                            description,
+                            updated_at: date(updated_at),
+                        })
+                    },
+                )
                 .collect()
         })
     })
@@ -223,6 +240,9 @@ async fn load_document(
                     quotes::description,
                     quotes::created_at,
                     quotes::updated_at,
+                    quotes::deposit_percent,
+                    quotes::deposit_cents,
+                    quotes::deposit_rounding,
                 ))
                 .first::<(
                     Option<String>,
@@ -232,6 +252,9 @@ async fn load_document(
                     String,
                     i64,
                     i64,
+                    Option<i32>,
+                    Option<i64>,
+                    Option<i32>,
                 )>(connection)
                 .optional()?;
             let Some((
@@ -242,6 +265,9 @@ async fn load_document(
                 description,
                 created_at,
                 updated_at,
+                deposit_percent,
+                deposit_cents,
+                deposit_rounding,
             )) = quote
             else {
                 return Ok(None);
@@ -254,8 +280,17 @@ async fn load_document(
                 &title,
                 &description,
                 &rows,
+                (deposit_percent, deposit_cents, deposit_rounding),
             )?;
             let (total_cents, recurring_totals) = quote_totals(&rows)?;
+            let deposit_cents = deposit_amount(
+                total_cents,
+                deposit_percent,
+                deposit_cents,
+                deposit_rounding,
+            )
+            .map(i64::try_from)
+            .transpose()?;
             let sections = rows
                 .into_iter()
                 .enumerate()
@@ -283,6 +318,13 @@ async fn load_document(
                 updated_at: date(updated_at),
                 sections,
                 total: price(total_cents),
+                deposit: deposit_cents.map(|cents| {
+                    match deposit_percent.filter(|_| deposit_rounding.is_none()) {
+                        Some(percent) => format!("{} ({percent}%)", price(cents)),
+                        None => price(cents),
+                    }
+                }),
+                balance: deposit_cents.map(|cents| price(total_cents - cents)),
                 recurring_totals,
             }))
         })
@@ -329,6 +371,26 @@ fn quote_totals(sections: &[SectionRow]) -> Result<(i64, Vec<RecurringTotal>), I
     Ok((one_time, recurring))
 }
 
+fn deposit_amount(
+    total: i64,
+    percent: Option<i32>,
+    fixed_cents: Option<i64>,
+    rounding_euros: Option<i32>,
+) -> Option<i128> {
+    let cents = match (percent, fixed_cents) {
+        (Some(percent), _) => (i128::from(total) * i128::from(percent) + 50) / 100,
+        (_, Some(cents)) => i128::from(cents),
+        _ => return None,
+    };
+    Some(match rounding_euros {
+        Some(euros) => {
+            let increment = i128::from(euros) * 100;
+            ((cents + increment / 2) / increment) * increment
+        }
+        None => cents,
+    })
+}
+
 fn reference(
     id: &str,
     recipient_id: &str,
@@ -336,9 +398,30 @@ fn reference(
     title: &str,
     description: &str,
     sections: &[SectionRow],
+    deposit: (Option<i32>, Option<i64>, Option<i32>),
 ) -> Result<String, serde_json::Error> {
     // Keep this tuple stable so an unchanged document retains its reference across deployments.
-    let content = if sections.iter().any(|row| row.5.is_some()) {
+    let content = if deposit.2.is_some() {
+        serde_json::to_vec(&(
+            "quote-v5",
+            recipient_id,
+            recipient_name,
+            title,
+            description,
+            sections,
+            deposit,
+        ))?
+    } else if (deposit.0, deposit.1) != (None, None) {
+        serde_json::to_vec(&(
+            "quote-v4",
+            recipient_id,
+            recipient_name,
+            title,
+            description,
+            sections,
+            (deposit.0, deposit.1),
+        ))?
+    } else if sections.iter().any(|row| row.5.is_some()) {
         serde_json::to_vec(&(
             "quote-v3",
             recipient_id,

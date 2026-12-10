@@ -132,6 +132,13 @@ function initQuoteForm() {
   initializedQuoteForms.add(form);
   const sections = form.querySelector("[data-sections]");
   const template = document.querySelector("[data-section-template]");
+  const depositKind = form.elements.deposit_kind;
+  const depositValue = form.elements.deposit_value;
+  const depositRounding = form.elements.deposit_rounding;
+  const depositValueLabel = form.querySelector("[data-deposit-value-label]");
+  const depositAmount = form.querySelector("[data-deposit-amount]");
+  const depositSummary = form.querySelector("[data-deposit-summary]");
+  const depositFeedback = form.querySelector("[data-deposit-feedback]");
   const recipient = form.elements.recipient;
   if (recipient) {
     const visibility = form.elements.is_visible;
@@ -207,6 +214,33 @@ function initQuoteForm() {
         .map(([months, price]) => `${money(price)}${billingSuffix(months)}`)
         .join("\n");
     }
+    const hasDeposit = depositKind.value !== "";
+    const isPercent = depositKind.value === "percent";
+    depositValue.disabled = !hasDeposit;
+    depositValue.required = hasDeposit;
+    depositValue.max = isPercent ? "100" : "";
+    depositRounding.disabled = !hasDeposit;
+    depositValueLabel.textContent = isPercent ? "Value (%)" : hasDeposit ? "Value (€)" : "Value";
+    let amount = NaN;
+    const canCalculate = hasDeposit && depositValue.validity.valid;
+    if (canCalculate) {
+      const value = depositValue.valueAsNumber;
+      const amountCents = isPercent ? totalPrice * value : value * 100;
+      const incrementCents = Number(depositRounding.value) * 100;
+      const roundedCents = incrementCents
+        ? Math.round(amountCents / incrementCents) * incrementCents
+        : amountCents;
+      amount = roundedCents / 100;
+    }
+    const showDeposit = amount > 0 && amount <= totalPrice;
+    depositSummary.hidden = !showDeposit;
+    depositAmount.textContent = showDeposit ? money(amount) : "";
+    const showDepositFeedback = canCalculate && !showDeposit;
+    depositFeedback.hidden = !showDepositFeedback;
+    depositFeedback.textContent = showDepositFeedback
+      ? "The deposit after rounding must be positive and within the one-time total."
+      : "";
+
     form.querySelector("[data-total-price]").textContent = money(totalPrice);
     form.querySelector("[data-total-rate]").textContent = totalMinimum || totalMaximum
       ? hourly(hourlyPrice, totalMinimum, hasEveryMaximum ? totalMaximum : NaN)

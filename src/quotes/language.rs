@@ -33,6 +33,8 @@ pub(super) struct QuoteLabels {
     pub estimate_amount: &'static str,
     pub amount: &'static str,
     pub total: &'static str,
+    pub deposit: &'static str,
+    pub balance: &'static str,
     pub from: &'static str,
     pub billing: BillingLabels,
 }
@@ -77,6 +79,8 @@ pub(super) const ENGLISH: QuoteLabels = QuoteLabels {
     estimate_amount: "Estimate · Amount",
     amount: "Amount",
     total: "Quote total",
+    deposit: "Deposit",
+    balance: "Remaining balance",
     from: "from",
     billing: BillingLabels {
         monthly: "Monthly",
@@ -98,6 +102,8 @@ const ITALIAN: QuoteLabels = QuoteLabels {
     estimate_amount: "Stima · Importo",
     amount: "Importo",
     total: "Totale preventivo",
+    deposit: "Acconto",
+    balance: "Saldo",
     from: "da",
     billing: BillingLabels {
         monthly: "Ogni mese",

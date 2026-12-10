@@ -97,11 +97,48 @@
           </button>
         </section>
 
+        <section class="grid gap-3 border-t border-line py-4" aria-labelledby="deposit-title">
+          <h2 class="text-xl font-medium tracking-tight" id="deposit-title">Deposit</h2>
+          <div class="grid gap-3 md:grid-cols-3">
+            <label class="grid gap-1 text-sm">
+              Deposit type
+              <select class="h-9 min-w-0 border border-line bg-canvas px-2.5 text-sm outline-none focus:border-accent" id="deposit-kind" name="deposit_kind">
+                <option value="">No deposit</option>
+                <option value="percent"{% if form.deposit_kind == "percent" %} selected{% endif %}>Percentage (%)</option>
+                <option value="fixed"{% if form.deposit_kind == "fixed" %} selected{% endif %}>Fixed amount (€)</option>
+              </select>
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span data-deposit-value-label>Value{% if form.deposit_kind == "percent" %} (%){% else if form.deposit_kind == "fixed" %} (€){% endif %}</span>
+              <input class="h-9 min-w-0 border border-line bg-transparent px-2.5 text-sm outline-none focus:border-accent" type="number" min="1" step="1" id="deposit-value" name="deposit_value" value="{{ form.deposit_value }}"{% if form.deposit_kind == "percent" %} max="100"{% endif %} />
+            </label>
+            <label class="grid gap-1 text-sm">
+              Round to nearest
+              <select class="h-9 min-w-0 border border-line bg-canvas px-2.5 text-sm outline-none focus:border-accent" id="deposit-rounding" name="deposit_rounding">
+                <option value="">No rounding</option>
+                <option value="1"{% if form.deposit_rounding == "1" %} selected{% endif %}>€1</option>
+                <option value="5"{% if form.deposit_rounding == "5" %} selected{% endif %}>€5</option>
+                <option value="10"{% if form.deposit_rounding == "10" %} selected{% endif %}>€10</option>
+                <option value="50"{% if form.deposit_rounding == "50" %} selected{% endif %}>€50</option>
+                <option value="100"{% if form.deposit_rounding == "100" %} selected{% endif %}>€100</option>
+                <option value="1000"{% if form.deposit_rounding == "1000" %} selected{% endif %}>€1,000</option>
+              </select>
+            </label>
+          </div>
+          <p class="text-sm text-muted" role="status" data-deposit-feedback hidden></p>
+        </section>
+
         <footer class="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-line bg-canvas/95 px-5 py-2 backdrop-blur-md">
-          <div>
-            <p class="font-mono text-xs text-muted">Total</p>
-            <p class="min-h-7 text-lg font-medium tabular-nums"><output data-total-price></output> <span class="ml-2 font-mono text-xs font-normal text-muted"><output data-total-rate></output></span></p>
-            <p class="whitespace-pre-line font-mono text-xs text-muted" data-recurring-totals></p>
+          <div class="flex flex-wrap items-start gap-5">
+            <div>
+              <p class="font-mono text-xs text-muted">Total</p>
+              <p class="min-h-7 text-lg font-medium tabular-nums"><output data-total-price></output> <span class="ml-2 font-mono text-xs font-normal text-muted"><output data-total-rate></output></span></p>
+              <p class="whitespace-pre-line font-mono text-xs text-muted" data-recurring-totals></p>
+            </div>
+            <div data-deposit-summary hidden>
+              <p class="font-mono text-xs text-muted" id="deposit-total-label">Deposit</p>
+              <p class="min-h-7 text-lg font-medium tabular-nums"><output aria-labelledby="deposit-total-label" for="deposit-kind deposit-value deposit-rounding" data-deposit-amount></output></p>
+            </div>
           </div>
           <div class="ml-auto flex gap-1">
             <a class="inline-flex min-h-11 items-center px-3 text-sm hover:bg-surface" href="/admin/quotes" hx-boost="true">Cancel</a>

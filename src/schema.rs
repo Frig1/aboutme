@@ -26,6 +26,9 @@ diesel::table! {
         created_at -> BigInt,
         updated_at -> BigInt,
         recipient_name -> Nullable<Text>,
+        deposit_percent -> Nullable<Integer>,
+        deposit_cents -> Nullable<BigInt>,
+        deposit_rounding -> Nullable<Integer>,
     }
 }
 

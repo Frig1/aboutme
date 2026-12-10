@@ -52,6 +52,15 @@ struct QuoteWrite {
     description: String,
     /// Whether the recipient can see the quote.
     is_visible: bool,
+    /// Optional whole percentage of the one-time total (1–100). Mutually exclusive with deposit_euros.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deposit_percent: Option<i32>,
+    /// Optional fixed deposit in whole euros. Mutually exclusive with deposit_percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deposit_euros: Option<i64>,
+    /// Optional rounding to the nearest multiple of 1, 5, 10, 50, 100 or 1000 euros.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deposit_rounding: Option<i32>,
     /// Ordered quote sections. At least one is required.
     sections: Vec<QuoteSectionWrite>,
 }
@@ -195,6 +204,22 @@ impl QuoteWrite {
             title: self.title,
             description: self.description,
             is_visible: self.is_visible,
+            deposit_kind: match (self.deposit_percent, self.deposit_euros) {
+                (Some(_), None) => "percent",
+                (None, Some(_)) => "fixed",
+                (None, None) => "",
+                (Some(_), Some(_)) => "invalid",
+            }
+            .into(),
+            deposit_value: self
+                .deposit_percent
+                .map(|value| value.to_string())
+                .or_else(|| self.deposit_euros.map(|value| value.to_string()))
+                .unwrap_or_default(),
+            deposit_rounding: self
+                .deposit_rounding
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
             sections: self
                 .sections
                 .into_iter()
@@ -258,6 +283,18 @@ impl TryFrom<quotes::QuoteForm> for QuoteRead {
                 title: form.title,
                 description: form.description,
                 is_visible: form.is_visible,
+                deposit_percent: (form.deposit_kind == "percent")
+                    .then(|| form.deposit_value.parse())
+                    .transpose()
+                    .map_err(mcp_error)?,
+                deposit_euros: (form.deposit_kind == "fixed")
+                    .then(|| form.deposit_value.parse())
+                    .transpose()
+                    .map_err(mcp_error)?,
+                deposit_rounding: (!form.deposit_rounding.is_empty())
+                    .then(|| form.deposit_rounding.parse())
+                    .transpose()
+                    .map_err(mcp_error)?,
                 sections,
             },
         })
@@ -269,7 +306,9 @@ pub(crate) fn router(auth: Auth, token: String) -> Router<Arc<AppState>> {
     let service = StreamableHttpService::new(
         move || Ok(QuoteMcp::new(auth.clone())),
         LocalSessionManager::default().into(),
-        StreamableHttpServerConfig::default().with_allowed_hosts(["frig.dev"]).with_json_response(true),
+        StreamableHttpServerConfig::default()
+            .with_allowed_hosts(["frig.dev"])
+            .with_json_response(true),
     );
 
     Router::new()

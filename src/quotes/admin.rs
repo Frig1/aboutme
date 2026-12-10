@@ -60,6 +60,9 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     users::display_name.nullable(),
                     quotes::recipient_name,
                     users::avatar_hash.nullable(),
+                    quotes::deposit_percent,
+                    quotes::deposit_cents,
+                    quotes::deposit_rounding,
                 ))
                 .load::<(
                     String,
@@ -71,6 +74,9 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                     Option<String>,
                     Option<String>,
                     Option<String>,
+                    Option<i32>,
+                    Option<i64>,
+                    Option<i32>,
                 )>(connection)?;
 
             let mut items = Vec::with_capacity(rows.len());
@@ -85,6 +91,9 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                 display_name,
                 recipient_name,
                 avatar_hash,
+                deposit_percent,
+                deposit_cents,
+                deposit_rounding,
             ) in rows
             {
                 let sections = section_rows(connection, &id)?;
@@ -106,6 +115,7 @@ pub async fn list(auth: &Auth) -> QuoteResult<Vec<AdminQuoteListItem>> {
                         &title,
                         &description,
                         &sections,
+                        (deposit_percent, deposit_cents, deposit_rounding),
                     )?,
                     recipient_avatar: avatar_hash.map(|hash| avatar_url(&discord_id, &hash)),
                     recipient_initial: initial(&name),
@@ -142,10 +152,32 @@ pub async fn edit_form(auth: &Auth, quote_id: String) -> QuoteResult<Option<Quot
                 quotes::title,
                 quotes::description,
                 quotes::is_visible,
+                quotes::deposit_percent,
+                quotes::deposit_cents,
+                quotes::deposit_rounding,
             ))
-            .first::<(Option<String>, Option<String>, String, String, bool)>(&mut connection)
+            .first::<(
+                Option<String>,
+                Option<String>,
+                String,
+                String,
+                bool,
+                Option<i32>,
+                Option<i64>,
+                Option<i32>,
+            )>(&mut connection)
             .optional()?;
-        let Some((discord_id, recipient_name, title, description, is_visible)) = quote else {
+        let Some((
+            discord_id,
+            recipient_name,
+            title,
+            description,
+            is_visible,
+            deposit_percent,
+            deposit_cents,
+            deposit_rounding,
+        )) = quote
+        else {
             return Ok(None);
         };
         let sections = section_rows(&mut connection, &quote_id)?
@@ -172,6 +204,19 @@ pub async fn edit_form(auth: &Auth, quote_id: String) -> QuoteResult<Option<Quot
             title,
             description,
             is_visible,
+            deposit_kind: match (deposit_percent, deposit_cents) {
+                (Some(_), _) => "percent",
+                (_, Some(_)) => "fixed",
+                _ => "",
+            }
+            .into(),
+            deposit_value: deposit_percent
+                .map(|percent| percent.to_string())
+                .or_else(|| deposit_cents.map(|cents| (cents / 100).to_string()))
+                .unwrap_or_default(),
+            deposit_rounding: deposit_rounding
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
             sections,
             error: None,
         }))
@@ -217,6 +262,9 @@ pub async fn save(auth: &Auth, mut form: QuoteForm) -> QuoteResult<Result<String
                                 quotes::title.eq(&input.title),
                                 quotes::description.eq(&input.description),
                                 quotes::is_visible.eq(input.is_visible),
+                                quotes::deposit_percent.eq(input.deposit_percent),
+                                quotes::deposit_cents.eq(input.deposit_cents),
+                                quotes::deposit_rounding.eq(input.deposit_rounding),
                                 quotes::created_at.eq(timestamp),
                                 quotes::updated_at.eq(timestamp),
                             ))
@@ -323,6 +371,9 @@ fn update_quote(
             quotes::title.eq(&input.title),
             quotes::description.eq(&input.description),
             quotes::is_visible.eq(input.is_visible),
+            quotes::deposit_percent.eq(input.deposit_percent),
+            quotes::deposit_cents.eq(input.deposit_cents),
+            quotes::deposit_rounding.eq(input.deposit_rounding),
             quotes::updated_at.eq(timestamp),
         ))
         .execute(connection)?;

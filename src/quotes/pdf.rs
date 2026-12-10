@@ -121,6 +121,18 @@ pub(crate) fn render_pdf(quote: QuoteDocument, language: PdfLanguage) -> Result<
         .element(paragraph(labels.total, label))
         .element(right_aligned(&quote.total, heading.with_font_size(22)))
         .push()?;
+    for (name, amount) in [
+        (labels.deposit, quote.deposit),
+        (labels.balance, quote.balance),
+    ] {
+        if let Some(amount) = amount {
+            total
+                .row()
+                .element(paragraph(name, label))
+                .element(right_aligned(&amount, body.bold()))
+                .push()?;
+        }
+    }
     for recurring in quote.recurring_totals {
         total
             .row()
