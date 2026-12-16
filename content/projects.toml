@@ -1,14 +1,4 @@
 [[project]]
-slug = "deplo"
-title = "Deplo"
-category = "Product"
-year = "2026"
-summary = "A self-hosted deployment platform for shipping and managing applications on your own infrastructure. Deplo brings deployments, servers, environment variables, monitoring, and reusable templates together in one clear workflow, making it easier to run and maintain applications from a single control plane."
-image = "/static/projects/deplo.png"
-alt = "Deplo deployment platform"
-href = "https://deplo.build"
-
-[[project]]
 slug = "smv"
 title = "Scuola di Musica Voghenza"
 category = "Website"
